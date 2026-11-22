@@ -1,96 +1,110 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
+import { CURRENT_USER_ID, mockProducts } from '../data/mockProducts.js'
+import { validateProductInput } from '../utils/product.js'
 
-const STORAGE_KEY = 'campus-market-products'
-const CURRENT_USER_ID = 'user_001'
-
-const mockProducts = [
-  {
-    id: 'product_001',
-    title: '二手数据结构教材',
-    price: 25,
-    category: '教材书籍',
-    condition: '九成新',
-    description: '教材保存完好，无明显笔记。',
-    image: '/images/book.jpg',
-    contact: 'demo_seller',
-    pickupLocation: '学校图书馆门口',
-    ownerId: CURRENT_USER_ID,
-    status: 'available',
-    createdAt: '2026-11-14T10:00:00',
-  },
+export const STORAGE_KEY = 'campus-market-products'
+const editableFields = [
+  'title',
+  'price',
+  'category',
+  'condition',
+  'description',
+  'image',
+  'contact',
+  'pickupLocation',
 ]
+const storageWarning =
+  '浏览器未能保存数据，本次修改仅在当前页面有效。请释放浏览器存储空间或允许网站存储后重试。'
 
 function loadProducts() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY))
-    if (Array.isArray(saved)) {
-      return saved
-    }
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw === null) return mockProducts.map((item) => ({ ...item }))
+    const saved = JSON.parse(raw)
+    if (!Array.isArray(saved)) throw new Error('Invalid stored data')
+    const ids = new Set()
+    const valid = saved.flatMap((item) => {
+      try {
+        if (!item || typeof item.id !== 'string' || !item.id.trim() || ids.has(item.id)) return []
+        if (typeof item.ownerId !== 'string' || !item.ownerId.trim()) return []
+        if (!['available', 'sold'].includes(item.status)) return []
+        if (typeof item.createdAt !== 'string' || Number.isNaN(Date.parse(item.createdAt)))
+          return []
+        const product = {
+          ...validateProductInput(item),
+          id: item.id,
+          ownerId: item.ownerId,
+          status: item.status,
+          createdAt: item.createdAt,
+        }
+        // 兼容 dev 早期版本中不存在的教材图片。
+        if (product.image === '/images/book.jpg')
+          product.image = `${import.meta.env.BASE_URL}images/book.svg`
+        ids.add(item.id)
+        return [product]
+      } catch {
+        return []
+      }
+    })
+    // [] 是有效空列表；全部损坏的数据才回退到 Mock。
+    if (saved.length > 0 && valid.length === 0) return mockProducts.map((item) => ({ ...item }))
+    return valid
   } catch {
-    // 保存的数据无法读取时，使用初始商品。
+    return mockProducts.map((item) => ({ ...item }))
   }
-
-  return mockProducts.map((product) => ({ ...product }))
 }
 
 export const useProductStore = defineStore('product', () => {
   const products = ref(loadProducts())
+  const persistenceError = ref('')
 
-  watch(
-    products,
-    (items) => {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(items))
-    },
-    { deep: true, flush: 'sync' },
-  )
+  function saveProducts() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(products.value))
+      persistenceError.value = ''
+      return true
+    } catch {
+      persistenceError.value = storageWarning
+      return false
+    }
+  }
+
+  watch(products, saveProducts, { deep: true, flush: 'sync', immediate: true })
 
   function getProductById(id) {
     return products.value.find((product) => product.id === id)
   }
 
-  function addProduct(product) {
+  function addProduct(input) {
+    const fields = validateProductInput(input)
     const newProduct = {
-      ...product,
+      ...fields,
       id: `product_${crypto.randomUUID()}`,
-      price: Number(product.price),
       ownerId: CURRENT_USER_ID,
       status: 'available',
       createdAt: new Date().toISOString(),
     }
-
     products.value.unshift(newProduct)
-    return newProduct
+    return getProductById(newProduct.id)
   }
 
   function updateProduct(id, data) {
     const product = getProductById(id)
     if (!product) return undefined
-
-    const editableFields = [
-      'title',
-      'price',
-      'category',
-      'condition',
-      'description',
-      'image',
-      'contact',
-      'pickupLocation',
-    ]
-
+    if (!data || typeof data !== 'object' || Array.isArray(data))
+      throw new Error('商品数据格式不正确')
+    const candidate = { ...product }
     for (const field of editableFields) {
-      if (Object.hasOwn(data, field)) {
-        product[field] = field === 'price' ? Number(data[field]) : data[field]
-      }
+      if (Object.hasOwn(data, field)) candidate[field] = data[field]
     }
-
+    Object.assign(product, validateProductInput(candidate))
     return product
   }
 
   function markAsSold(id) {
     const product = getProductById(id)
     if (!product) return undefined
-
     product.status = 'sold'
     return product
   }
@@ -102,6 +116,8 @@ export const useProductStore = defineStore('product', () => {
   return {
     products,
     currentUserId: CURRENT_USER_ID,
+    persistenceError,
+    saveProducts,
     getProductById,
     addProduct,
     updateProduct,
