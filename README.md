@@ -1,40 +1,27 @@
 # 校园集市 campus-market
 
-四人小组的校园二手交易 Web 课程项目。使用 Vue 3、Vite、JavaScript、Vue Router、Pinia 和 localStorage；依赖沿用项目原配置，未新增依赖。
+四人小组的校园二手交易 Web 课程项目，使用 Vue 3、Vite、Vue Router、Pinia 和 localStorage。
 
-## 本次 D 部分交付
+## 当前交付状态
 
-- 公共导航、统一布局、手机断点、键盘焦点、404 页面与页面标题。
-- 六件 Mock 商品及七张本地 SVG 示意图（含占位图），覆盖多个卖家、分类和在售/已售状态。
-- 统一商品 Store：加载校验、发布、修改、已售、查询、持久化和存储失败提示。
-- “我的发布”：当前用户商品、状态筛选、统计、详情入口、已售确认与空状态。
-- 无修改的规范检查、格式检查、Store 自动测试、构建、CI 和交接文档。
+- A 的商品广场已合入 `dev`，支持搜索、分类筛选、价格排序和详情跳转。
+- D 的公共工程和「我的发布」已合入 `dev`。已交付公共导航、路由、统一商品 Store、演示数据、状态筛选和标记已售。
+- B 的商品详情待正式交付，C 的发布与编辑待正式交付。目前对应路由显示占位页。
 
-**当前是 D 的工程交接版本。** A 的广场搜索/筛选/排序，B 的商品详情，C 的发布与编辑表单仍待各成员完成；相应页面显示建设中提示。完整的发布到详情联调须在 A/B/C 合入后执行，不能把构建通过视为全站功能完成。
+## 运行与验证
 
-## 在 Windows 上启动
-
-Node.js 版本须满足 `package.json` 的 `engines`：`^22.18.0 || >=24.12.0`。CI 使用 Node 24。安装依赖以已提交的 `package-lock.json` 为准。
+Node.js 需满足 `package.json` 的 `engines`（`^22.18.0 || >=24.12.0`），CI 使用 Node 24。依赖安装使用已提交的 `package-lock.json`。已有克隆的成员从项目根目录同步 `dev`，首次使用时先克隆仓库。
 
 ```powershell
-cd C:\Users\tianyingchen\campus-market
+git clone https://github.com/Crystalpal/campus-market.git
+cd campus-market
 git switch dev
 git pull --ff-only origin dev
 npm ci
 npm run dev
 ```
 
-浏览器打开终端输出的本地地址。首次克隆时：
-
-```powershell
-git clone https://github.com/Crystalpal/campus-market.git
-cd campus-market
-git switch dev
-npm ci
-npm run dev
-```
-
-D 的 PR 尚未合入 dev 时，要先切到该 PR 的分支才能预览这次交付。
+打开终端输出的本地地址。用 `npm run check` 运行规范、格式、测试和构建检查。用 `npm run build` 生成 `dist`，再用 `npm run preview` 预览构建产物。
 
 ## 常用命令
 
@@ -62,6 +49,18 @@ D 的 PR 尚未合入 dev 时，要先切到该 PR 的分支才能预览这次�
 
 公共文件由 D 维护：`src/App.vue`、`src/assets/base.css`、`src/assets/main.css`、`src/router/index.js`、`src/stores/product.js`、`src/data/mockProducts.js`、`src/utils/product.js` 和工程配置。
 
+## 业务组件
+
+| 组件（`src/components/`） | 引用位置                               | 职责                                                                |
+| ------------------------- | -------------------------------------- | ------------------------------------------------------------------- |
+| `ProductCard.vue`         | `HomeView.vue`                         | 显示图片、标题、分类、成色和价格，整张卡片可进入详情。              |
+| `ProductFilters.vue`      | `HomeView.vue`                         | 通过三个 `v-model` 同步搜索词、分类和排序，重置后把焦点还给搜索框。 |
+| `MyProductItem.vue`       | `MyProductsView.vue`                   | 显示单条发布记录，提供详情和标记已售入口，并向页面传递操作事件。    |
+| `ProductStatusBadge.vue`  | `ProductCard.vue`、`MyProductItem.vue` | 根据传入状态统一显示「在售」或「已售」。                            |
+| `SoldConfirm.vue`         | `MyProductItem.vue`                    | 显示当前商品的确认提示，发出确认或取消事件。                        |
+
+页面从同一个 Pinia Store 读取商品。广场页面负责筛选和排序，我的发布页面收到确认事件后更新 Store。
+
 ## 数据与限制
 
 - 所有页面使用 `useProductStore()`，不要各自创建商品列表，不要各自操作持久化 key。
@@ -80,4 +79,9 @@ localStorage.removeItem('campus-market-products')
 location.reload()
 ```
 
-交接接口、分工及 Git/PR 操作见 [docs/HANDOFF.md](docs/HANDOFF.md)。检查结果及待联调项见 [docs/VALIDATION.md](docs/VALIDATION.md)。
+## 待联调
+
+- B、C 正式交付后，联调发布、广场、详情、编辑、已售和刷新持久化流程。
+- C 的编辑表单可用后，由 D 对接「我的发布」的编辑入口。
+
+接口约定及分工见 [开发交接](docs/HANDOFF.md)。测试范围及结果见 [阶段性验收](docs/STAGE_ACCEPTANCE.md) 和 [D 的历史验证记录](docs/VALIDATION.md)。
