@@ -286,7 +286,7 @@ function verifyImage(dataUrl, token) {
   const probe = new Image()
   const timer = setTimeout(() => {
     if (token !== imageReadToken) return
-    imageProcessing.value = false
+    cancelImageTask()
     imageError.value = '图片处理超时，请重新选择'
   }, 10000)
 
