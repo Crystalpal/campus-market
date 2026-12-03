@@ -12,7 +12,7 @@
 
   两条硬约束（手册 06 节）：
     1. 图片必须用 FileReader 转成 data URL 后再保存；禁止把 URL.createObjectURL 的临时 blob 地址存成商品图片。
-    2. 保存失败时保留表单并提示“仅当前页面有效”，重试走 store.saveProducts()，不要重新 addProduct（会产生重复商品）。
+    2. 保存失败时保留表单并提示“仅当前页面有效”；重试时先把最新表单同步到同一件商品再 saveProducts()，绝不重复 addProduct。
 -->
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
@@ -96,6 +96,11 @@ const form = reactive(emptyForm())
 const fieldErrors = reactive({})
 const imageError = ref('')
 const imageInput = ref(null)
+/** 图片“读取 + 解码”的令牌：切换模式、清除、重新选择时递增，旧回调一律作废，避免旧图串进新表单 */
+let imageReadToken = 0
+/** 编辑模式下商品原有的分类 / 成色：可能是历史扩展值，不在当前枚举里也要允许原样保留 */
+const originalCategory = ref('')
+const originalCondition = ref('')
 
 const message = ref('')
 const messageLevel = ref('error') // error | warning | success
@@ -105,6 +110,21 @@ const retrying = ref(false)
 const pendingSave = ref(null)
 
 const hasPendingSave = computed(() => Boolean(pendingSave.value))
+
+/** 编辑模式下，商品原来的分类若不是当前枚举值，就作为「保留原值」选项，不强迫用户为了改标题而重选 */
+const legacyCategory = computed(() => {
+  if (!isEditMode.value || !originalCategory.value) return ''
+  return categoryOptions.some((option) => option.value === originalCategory.value)
+    ? ''
+    : originalCategory.value
+})
+
+const legacyCondition = computed(() => {
+  if (!isEditMode.value || !originalCondition.value) return ''
+  return conditionOptions.some((option) => option.value === originalCondition.value)
+    ? ''
+    : originalCondition.value
+})
 
 const submitLabel = computed(() => {
   if (submitting.value) return isEditMode.value ? '保存中…' : '发布中…'
@@ -142,6 +162,8 @@ function fillForm(product) {
   form.image = product.image ?? ''
   form.contact = product.contact ?? ''
   form.pickupLocation = product.pickupLocation ?? ''
+  originalCategory.value = product.category ?? ''
+  originalCondition.value = product.condition ?? ''
 }
 
 /** 发布 / 编辑模式切换、编辑 id 变化时重建表单，避免残留上一次的数据 */
@@ -149,6 +171,9 @@ function loadFromRoute() {
   clearFeedback()
   clearAllFieldErrors()
   imageError.value = ''
+  imageReadToken += 1 // 让还在读取中的旧图片作废
+  originalCategory.value = ''
+  originalCondition.value = ''
   pendingSave.value = null
   if (imageInput.value) imageInput.value.value = ''
 
@@ -206,22 +231,45 @@ function onImageChange(event) {
     return
   }
 
+  // 每次选择都换一个令牌；之前没读完的回调即使后面返回了也会被丢弃
+  const token = (imageReadToken += 1)
   const reader = new FileReader()
   reader.onload = () => {
+    if (token !== imageReadToken) return
     const result = reader.result
-    if (typeof result === 'string' && result.startsWith('data:')) {
-      form.image = result // 只有 data URL 才能持久化，blob: 地址刷新后会失效
-    } else {
+    if (typeof result !== 'string' || !result.startsWith('data:')) {
       imageError.value = '图片读取失败，请重新选择'
+      return
     }
+    verifyImage(result, token)
   }
   reader.onerror = () => {
+    if (token !== imageReadToken) return
     imageError.value = '图片读取失败，请重新选择'
   }
   reader.readAsDataURL(file)
 }
 
+/**
+ * 解码验证：损坏的 PNG 也能被 FileReader 读成 data URL，但浏览器解码会失败。
+ * 只有真正解码成功才写进表单；失败时保留原来那张有效图片。
+ */
+function verifyImage(dataUrl, token) {
+  const probe = new Image()
+  probe.onload = () => {
+    if (token !== imageReadToken) return
+    form.image = dataUrl // 只有 data URL 才能持久化，blob: 地址刷新后会失效
+    imageError.value = ''
+  }
+  probe.onerror = () => {
+    if (token !== imageReadToken) return
+    imageError.value = '图片无法解码（文件可能已损坏），请重新选择；已保留原来的图片'
+  }
+  probe.src = dataUrl
+}
+
 function clearImage() {
+  imageReadToken += 1 // 作废正在读取的图片，避免清空后又被旧回调填回来
   form.image = ''
   imageError.value = ''
   if (imageInput.value) imageInput.value.value = ''
@@ -244,12 +292,15 @@ function validate() {
     fieldErrors.price = '价格需为不小于 0 的数字'
   }
 
-  if (!categoryOptions.some((option) => option.value === form.category)) {
-    fieldErrors.category = '请选择商品分类'
-  }
-  if (!conditionOptions.some((option) => option.value === form.condition)) {
-    fieldErrors.condition = '请选择商品成色'
-  }
+  const categoryValid =
+    categoryOptions.some((option) => option.value === form.category) ||
+    (Boolean(legacyCategory.value) && form.category === legacyCategory.value)
+  if (!categoryValid) fieldErrors.category = '请选择商品分类'
+
+  const conditionValid =
+    conditionOptions.some((option) => option.value === form.condition) ||
+    (Boolean(legacyCondition.value) && form.condition === legacyCondition.value)
+  if (!conditionValid) fieldErrors.condition = '请选择商品成色'
   if (!form.description.trim()) fieldErrors.description = '请填写商品描述'
   if (!form.contact.trim()) fieldErrors.contact = '请填写联系方式（演示时用虚构信息）'
   if (!form.pickupLocation.trim()) fieldErrors.pickupLocation = '请填写交易地点'
@@ -293,7 +344,7 @@ async function handleSubmit() {
       }
       if (store.persistenceError) {
         pendingSave.value = { id: editingId.value }
-        showMessage('修改仅当前页面有效，请点击「重试保存」', 'warning')
+        showMessage('修改仅当前页面有效。可以先继续修改表单，再点「重试保存」', 'warning')
         return
       }
       showMessage('修改已保存', 'success')
@@ -308,7 +359,10 @@ async function handleSubmit() {
     }
     if (store.persistenceError) {
       pendingSave.value = { id: created.id }
-      showMessage('商品已加入列表，但仅当前页面有效，请点击「重试保存」', 'warning')
+      showMessage(
+        '商品已加入列表，但仅当前页面有效。可以先继续修改表单，再点「重试保存」',
+        'warning',
+      )
       return
     }
     showMessage('发布成功，正在跳转到商品详情', 'success')
@@ -320,19 +374,33 @@ async function handleSubmit() {
   }
 }
 
-/** persistenceError 非空时只重试持久化，绝不再次 addProduct / updateProduct */
+/**
+ * persistenceError 非空时的重试（手册 06 节 + D 的评审意见）：
+ * 1) 先用当前表单内容 updateProduct 同一件商品，保证“重试保存的是最新输入”而不是第一次提交的数据；
+ * 2) 再调 store.saveProducts() 重新持久化；
+ * 3) 全程不调用 addProduct，绝不会重复建商品。
+ */
 async function retryPersist() {
   if (!pendingSave.value || retrying.value) return
+  if (!validate()) {
+    showMessage('请先修正表单中标红的问题，再点「重试保存」', 'error')
+    return
+  }
   const id = pendingSave.value.id
   retrying.value = true
   try {
+    const updated = store.updateProduct(id, buildPayload())
+    if (!updated) {
+      showMessage('这件商品已不存在，无法重试保存', 'error')
+      return
+    }
     const ok = await store.saveProducts()
     if (ok) {
       pendingSave.value = null
       showMessage('已重新保存成功', 'success')
       await router.push(`/items/${id}`)
     } else {
-      showMessage('仍然无法保存，请压缩或移除图片、释放浏览器存储后重试', 'warning')
+      showMessage('仍然无法保存，请压缩或移除图片、释放浏览器存储后再重试', 'warning')
     }
   } catch (error) {
     showMessage(error?.message || '保存失败，请稍后重试', 'error')
@@ -429,6 +497,9 @@ function handleCancel() {
             <option v-for="option in categoryOptions" :key="option.value" :value="option.value">
               {{ option.label }}
             </option>
+            <option v-if="legacyCategory" :value="legacyCategory">
+              保留原分类：{{ legacyCategory }}
+            </option>
           </select>
           <p v-if="fieldErrors.category" class="field-error">{{ fieldErrors.category }}</p>
         </div>
@@ -447,6 +518,9 @@ function handleCancel() {
         >
           <option v-for="option in conditionOptions" :key="option.value" :value="option.value">
             {{ option.label }}
+          </option>
+          <option v-if="legacyCondition" :value="legacyCondition">
+            保留原成色：{{ legacyCondition }}
           </option>
         </select>
         <p v-if="fieldErrors.condition" class="field-error">{{ fieldErrors.condition }}</p>
@@ -550,6 +624,9 @@ function handleCancel() {
 
       <div v-if="hasPendingSave" class="pending">
         <p class="feedback feedback-warning" role="alert">{{ message }}</p>
+        <p class="muted hint">
+          可以继续修改表单；点「重试保存」只会更新这一件商品并重试写入，不会重复创建。
+        </p>
         <div class="form-actions">
           <button
             class="button button-primary"
