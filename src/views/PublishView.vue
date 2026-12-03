@@ -15,7 +15,7 @@
     2. 保存失败时保留表单并提示“仅当前页面有效”；重试时先把最新表单同步到同一件商品再 saveProducts()，绝不重复 addProduct。
 -->
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useProductStore } from '@/stores/product.js'
 import { PRODUCT_CATEGORIES, PRODUCT_CONDITIONS } from '@/utils/product.js'
@@ -96,6 +96,8 @@ const form = reactive(emptyForm())
 const fieldErrors = reactive({})
 const imageError = ref('')
 const imageInput = ref(null)
+/** 图片「读取 + 解码」进行中：期间禁止提交和重试保存，按钮和函数内部双重拦截 */
+const imageProcessing = ref(false)
 /** 图片“读取 + 解码”的令牌：切换模式、清除、重新选择时递增，旧回调一律作废，避免旧图串进新表单 */
 let imageReadToken = 0
 /** 编辑模式下商品原有的分类 / 成色：可能是历史扩展值，不在当前枚举里也要允许原样保留 */
@@ -171,7 +173,7 @@ function loadFromRoute() {
   clearFeedback()
   clearAllFieldErrors()
   imageError.value = ''
-  imageReadToken += 1 // 让还在读取中的旧图片作废
+  cancelImageTask() // 让还在读取/解码中的旧图片作废
   originalCategory.value = ''
   originalCondition.value = ''
   pendingSave.value = null
@@ -210,42 +212,68 @@ function formatSize(bytes) {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
 }
 
+/** 开始一次图片任务：先换令牌让所有旧回调失效，再进入“处理中”状态 */
+function beginImageTask() {
+  imageReadToken += 1
+  imageProcessing.value = true
+  return imageReadToken
+}
+
+/** 结束一次图片任务：令牌已过期就什么都不改（旧回调不能影响当前图片） */
+function finishImageTask(token) {
+  if (token !== imageReadToken) return false
+  imageProcessing.value = false
+  return true
+}
+
+/** 取消图片任务：清除、切换路由、组件卸载时调用 */
+function cancelImageTask() {
+  imageReadToken += 1
+  imageProcessing.value = false
+}
+
 function onImageChange(event) {
   const input = event.target
   const file = input.files?.[0]
   imageError.value = ''
-  if (!file) return
 
   // 读完就清空 input，保证再次选择同一张图也能触发 change
   input.value = ''
 
+  // 令牌在格式/大小校验之前就更新：重新选了不合法文件，之前那次读取也必须作废
+  const token = beginImageTask()
+
+  if (!file) {
+    finishImageTask(token)
+    return
+  }
+
   const typeOk = ACCEPTED_TYPES.includes(file.type)
   const extOk = ACCEPTED_EXTENSIONS.includes(fileExtension(file.name))
   if (!typeOk && !extOk) {
+    finishImageTask(token)
     imageError.value = '仅支持 JPEG、PNG、WebP 格式的图片'
     return
   }
 
   if (file.size > MAX_IMAGE_SIZE) {
+    finishImageTask(token)
     imageError.value = `图片 ${formatSize(file.size)}，超过单张 500KB 限制，请压缩后重新选择`
     return
   }
 
-  // 每次选择都换一个令牌；之前没读完的回调即使后面返回了也会被丢弃
-  const token = (imageReadToken += 1)
   const reader = new FileReader()
   reader.onload = () => {
-    if (token !== imageReadToken) return
+    if (token !== imageReadToken) return // 过期回调：直接丢弃，也不改 imageProcessing
     const result = reader.result
     if (typeof result !== 'string' || !result.startsWith('data:')) {
-      imageError.value = '图片读取失败，请重新选择'
+      if (finishImageTask(token)) imageError.value = '图片读取失败，请重新选择'
       return
     }
     verifyImage(result, token)
   }
   reader.onerror = () => {
-    if (token !== imageReadToken) return
-    imageError.value = '图片读取失败，请重新选择'
+    if (finishImageTask(token)) imageError.value = '图片读取失败，请重新选择'
   }
   reader.readAsDataURL(file)
 }
@@ -256,24 +284,37 @@ function onImageChange(event) {
  */
 function verifyImage(dataUrl, token) {
   const probe = new Image()
-  probe.onload = () => {
+  const timer = setTimeout(() => {
     if (token !== imageReadToken) return
+    imageProcessing.value = false
+    imageError.value = '图片处理超时，请重新选择'
+  }, 10000)
+
+  probe.onload = () => {
+    clearTimeout(timer)
+    if (!finishImageTask(token)) return
     form.image = dataUrl // 只有 data URL 才能持久化，blob: 地址刷新后会失效
     imageError.value = ''
   }
   probe.onerror = () => {
-    if (token !== imageReadToken) return
+    clearTimeout(timer)
+    if (!finishImageTask(token)) return
     imageError.value = '图片无法解码（文件可能已损坏），请重新选择；已保留原来的图片'
   }
   probe.src = dataUrl
 }
 
 function clearImage() {
-  imageReadToken += 1 // 作废正在读取的图片，避免清空后又被旧回调填回来
+  cancelImageTask() // 作废正在读取的图片，避免清空后又被旧回调填回来
   form.image = ''
   imageError.value = ''
   if (imageInput.value) imageInput.value.value = ''
 }
+
+// 组件卸载（离开页面）时让所有未完成的图片回调失效
+onBeforeUnmount(() => {
+  cancelImageTask()
+})
 
 /* ---------------------------------------------------------------- 校验 */
 
@@ -325,6 +366,11 @@ function buildPayload() {
 
 async function handleSubmit() {
   if (submitting.value || hasPendingSave.value) return
+  // 按钮会被禁用，这里再拦一次，防止回车提交等方式绕过
+  if (imageProcessing.value) {
+    showMessage('图片还在处理中，请等预览出现后再提交', 'warning')
+    return
+  }
   clearFeedback()
 
   if (!validate()) {
@@ -382,6 +428,10 @@ async function handleSubmit() {
  */
 async function retryPersist() {
   if (!pendingSave.value || retrying.value) return
+  if (imageProcessing.value) {
+    showMessage('图片还在处理中，请等预览出现后再重试保存', 'warning')
+    return
+  }
   if (!validate()) {
     showMessage('请先修正表单中标红的问题，再点「重试保存」', 'error')
     return
@@ -550,6 +600,7 @@ function handleCancel() {
                 清除图片
               </button>
             </div>
+            <p v-if="imageProcessing" class="muted hint" role="status">图片读取/解码中，请稍候…</p>
             <p class="muted hint">
               支持 JPEG、PNG、WebP，单张原文件不超过 500KB；超出请先压缩。图片会转成 data URL
               保存在浏览器本地，刷新后仍可用。
@@ -631,7 +682,7 @@ function handleCancel() {
           <button
             class="button button-primary"
             type="button"
-            :disabled="retrying"
+            :disabled="retrying || imageProcessing"
             @click="retryPersist"
           >
             {{ retrying ? '保存中…' : '重试保存' }}
@@ -641,7 +692,11 @@ function handleCancel() {
       </div>
 
       <div v-else class="form-actions">
-        <button class="button button-primary" type="submit" :disabled="submitting">
+        <button
+          class="button button-primary"
+          type="submit"
+          :disabled="submitting || imageProcessing"
+        >
           {{ submitLabel }}
         </button>
         <button class="button" type="button" @click="handleCancel">取消</button>
