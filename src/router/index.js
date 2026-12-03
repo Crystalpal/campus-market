@@ -1,23 +1,31 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomeView from '../views/HomeView.vue'
+import ProductDetailView from '../views/ProductDetailView.vue'
+import PublishView from '../views/PublishView.vue'
+import MyProductsView from '../views/MyProductsView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+  scrollBehavior: () => ({ top: 0 }),
   routes: [
+    { path: '/', name: 'home', component: HomeView, meta: { title: '商品广场' } },
     {
-      path: '/',
-      name: 'home',
-      component: HomeView,
+      path: '/items/:id',
+      name: 'product-detail',
+      component: ProductDetailView,
+      meta: { title: '商品详情' },
     },
+    { path: '/publish', name: 'publish', component: PublishView, meta: { title: '发布商品' } },
+    { path: '/mine', name: 'my-products', component: MyProductsView, meta: { title: '我的发布' } },
     {
-      path: '/about',
-      name: 'about',
-      // route level code-splitting
-      // this generates a separate chunk (About.[hash].js) for this route
-      // which is lazy-loaded when the route is visited.
-      component: () => import('../views/AboutView.vue'),
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('../views/NotFoundView.vue'),
+      meta: { title: '页面未找到' },
     },
   ],
 })
-
+router.afterEach((to) => {
+  document.title = `${to.meta.title || '校园集市'} · 校园集市`
+})
 export default router

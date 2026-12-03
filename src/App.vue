@@ -1,85 +1,39 @@
 <script setup>
 import { RouterLink, RouterView } from 'vue-router'
-import HelloWorld from './components/HelloWorld.vue'
+import { useProductStore } from './stores/product.js'
+
+const store = useProductStore()
 </script>
 
 <template>
-  <header>
-    <img alt="Vue logo" class="logo" src="@/assets/logo.svg" width="125" height="125" />
-
-    <div class="wrapper">
-      <HelloWorld msg="You did it!" />
-
-      <nav>
-        <RouterLink to="/">Home</RouterLink>
-        <RouterLink to="/about">About</RouterLink>
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <RouterLink class="brand" to="/" aria-label="校园集市首页">
+        <span class="brand-mark" aria-hidden="true">集</span>
+        <span><strong>校园集市</strong><small>让闲置，遇见下一位主人</small></span>
+      </RouterLink>
+      <nav class="main-nav" aria-label="主导航">
+        <RouterLink class="nav-link" to="/">商品广场</RouterLink>
+        <RouterLink class="nav-link" to="/publish">发布商品</RouterLink>
+        <RouterLink class="nav-link" to="/mine">我的发布</RouterLink>
       </nav>
+      <span class="demo-user">演示用户</span>
     </div>
   </header>
-
-  <RouterView />
+  <main id="main-content" class="container page-main" tabindex="-1">
+    <div v-if="store.persistenceError" class="notice" role="alert">
+      <p>{{ store.persistenceError }}</p>
+      <button class="button button-small" type="button" @click="store.saveProducts()">
+        重试保存
+      </button>
+    </div>
+    <RouterView />
+  </main>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>校园集市 · 让好物继续发光</p>
+      <p>课程演示 · 数据保存在当前浏览器 · 示例联系方式不可用于交易</p>
+    </div>
+  </footer>
 </template>
-
-<style scoped>
-header {
-  line-height: 1.5;
-  max-height: 100vh;
-}
-
-.logo {
-  display: block;
-  margin: 0 auto 2rem;
-}
-
-nav {
-  width: 100%;
-  font-size: 12px;
-  text-align: center;
-  margin-top: 2rem;
-}
-
-nav a.router-link-exact-active {
-  color: var(--color-text);
-}
-
-nav a.router-link-exact-active:hover {
-  background-color: transparent;
-}
-
-nav a {
-  display: inline-block;
-  padding: 0 1rem;
-  border-left: 1px solid var(--color-border);
-}
-
-nav a:first-of-type {
-  border: 0;
-}
-
-@media (min-width: 1024px) {
-  header {
-    display: flex;
-    place-items: center;
-    padding-right: calc(var(--section-gap) / 2);
-  }
-
-  .logo {
-    margin: 0 2rem 0 0;
-  }
-
-  header .wrapper {
-    display: flex;
-    place-items: flex-start;
-    flex-wrap: wrap;
-  }
-
-  nav {
-    text-align: left;
-    margin-left: -1rem;
-    font-size: 1rem;
-
-    padding: 1rem 0;
-    margin-top: 1rem;
-  }
-}
-</style>
