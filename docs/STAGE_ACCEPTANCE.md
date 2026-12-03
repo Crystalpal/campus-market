@@ -93,4 +93,3 @@ Chromium 4 组场景全部通过：
 B 的商品详情尚未交付。C 的发布和编辑保存后会跳转到 `/items/:id`，本次确认该路由当前仍显示占位页；没有将详情内容、详情交互或最终发布到详情的完整链路判定为通过。手机实机、Safari 和 Firefox 未验证。
 
 本次 Chromium 浏览器结果记录见本机临时文件 `campus-market-mine-edit-results.json`；专项脚本未加入仓库。
-
