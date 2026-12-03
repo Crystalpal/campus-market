@@ -1,0 +1,119 @@
+{
+  "generatedAt": "2026-12-03T15:29:36.899Z",
+  "repository": "Crystalpal/campus-market",
+  "baseline": {
+    "commit": "aed2e3dfb21df610eb3d107cc0755cdc7efe859a",
+    "tree": "f9f239dce4ab4744d1d4a8887f3125ae02475f0c"
+  },
+  "browser": {
+    "name": "Chromium",
+    "build": "1243",
+    "mode": "production preview with emulated viewports"
+  },
+  "fullRegression": {
+    "browserSuites": {
+      "passed": 10,
+      "total": 10,
+      "results": [
+        {
+          "name": "商品广场搜索、分类组合、排序、重置和详情跳转",
+          "status": "PASS"
+        },
+        {
+          "name": "商品详情完整字段、异常 ID、已售、同组件路由切换与状态响应",
+          "status": "PASS"
+        },
+        {
+          "name": "商品广场和我的发布进入详情",
+          "status": "PASS"
+        },
+        {
+          "name": "发布后跳转详情、编辑取消/保存、跨页已售同步和刷新持久化",
+          "status": "PASS"
+        },
+        {
+          "name": "零元无图商品发布并持久化",
+          "status": "PASS"
+        },
+        {
+          "name": "必填字段、价格、图片格式和大小校验",
+          "status": "PASS"
+        },
+        {
+          "name": "保存失败保留表单并重试，不重复创建商品",
+          "status": "PASS"
+        },
+        {
+          "name": "损坏图片在广场、我的发布和详情均回退",
+          "status": "PASS"
+        },
+        {
+          "name": "无效编辑权限和未知路由拦截",
+          "status": "PASS"
+        },
+        {
+          "name": "首页、详情、发布、编辑和我的发布在五种视图状态下响应式布局",
+          "status": "PASS"
+        }
+      ]
+    },
+    "storeTests": {
+      "passed": 9,
+      "total": 9
+    },
+    "responsive": {
+      "passed": 20,
+      "total": 20,
+      "states": ["square", "detail", "publish", "edit", "mine"],
+      "widthsPx": [320, 375, 768, 1280],
+      "horizontalOverflow": 0,
+      "physicalDeviceTest": false
+    },
+    "errors": {
+      "pageJavaScript": 0,
+      "console": 0,
+      "httpResponses": 0,
+      "failedRequests": 0
+    }
+  },
+  "documentationBranchVerification": {
+    "npmCi": {
+      "status": "PASS",
+      "packagesAdded": 256,
+      "audited": 257,
+      "vulnerabilities": 0
+    },
+    "npmRunCheck": {
+      "status": "PASS",
+      "storeTests": "9/9",
+      "productionBuildModules": 46
+    },
+    "npmAudit": {
+      "status": "PASS",
+      "vulnerabilities": 0
+    },
+    "cleanupSmoke": {
+      "status": "PASS",
+      "views": ["edit", "mine"],
+      "viewportPx": "375x812",
+      "errors": {
+        "httpResponses": 0,
+        "pageJavaScript": 0,
+        "failedRequests": 0,
+        "console": 0
+      }
+    }
+  },
+  "screenshots": [
+    "docs/evidence/screenshots/square-desktop-1280.png",
+    "docs/evidence/screenshots/square-mobile-375.png",
+    "docs/evidence/screenshots/detail-desktop-1280.png",
+    "docs/evidence/screenshots/detail-mobile-375.png",
+    "docs/evidence/screenshots/publish-desktop-1280.png",
+    "docs/evidence/screenshots/publish-mobile-375.png",
+    "docs/evidence/screenshots/edit-desktop-1280.png",
+    "docs/evidence/screenshots/edit-mobile-375.png",
+    "docs/evidence/screenshots/mine-desktop-1280.png",
+    "docs/evidence/screenshots/mine-mobile-375.png"
+  ]
+}

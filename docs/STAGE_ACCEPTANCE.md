@@ -1,5 +1,7 @@
 # 阶段性验收与工程质量整改记录
 
+> 本文按时间保留各轮验收时的状态；历史“待交付”或“未完成”仅表示当时基线。当前最终结论见文末“最终全站回归与交付验收”。
+
 ## 第一轮阶段性验收
 
 2026 年 12 月 2 日以 `dev` 的 `37f463b` 为基线。A 的商品广场及 D 的公共工程和「我的发布」均已合入。验证环境为 Windows、Node.js `24.22.3`、npm `11.19.1` 和 Chromium。
@@ -93,3 +95,16 @@ Chromium 4 组场景全部通过：
 B 的商品详情尚未交付。C 的发布和编辑保存后会跳转到 `/items/:id`，本次确认该路由当前仍显示占位页；没有将详情内容、详情交互或最终发布到详情的完整链路判定为通过。手机实机、Safari 和 Firefox 未验证。
 
 本次 Chromium 浏览器结果记录见本机临时文件 `campus-market-mine-edit-results.json`；专项脚本未加入仓库。
+
+## 最终全站回归与交付验收
+
+日期：2026 年 12 月 3 日。远程 dev 基线为 aed2e3dfb21df610eb3d107cc0755cdc7efe859a，文件树 SHA 为 f9f239dce4ab4744d1d4a8887f3125ae02475f0c。PR #7 的商品详情已合入；PR #8 的我的发布编辑入口及此前 A、C、D 交付均已包含在此基线。前述历史轮次中的 B、C“待交付”记录是当时事实，不代表当前状态。
+
+- 四个业务页面及五个实际挂载的业务子组件已完成。
+- 自动检查：npm ci、npm run check、npm audit、git diff --check 均通过；Store 测试 9/9 通过。
+- Chromium 生产预览全站浏览器回归 10/10 场景通过；商品广场、详情、发布、编辑、我的发布在 320、375、768、1280px 共 20/20 个桌面浏览器视口组合通过。
+- JavaScript 页面异常 0、控制台错误 0、HTTP 错误 0；依赖审计 0 个漏洞。
+- 真实手机、Safari、Firefox 未验证；这不是手机实机测试。
+- 本地 Git 无法连接 GitHub 时，通过 GitHub API 获取远程文件并用 Git tree/blob SHA 重建验证，方法和同步异常详情见 docs/FINAL_ACCEPTANCE.md。
+
+最终测试报告、JSON 和代表性截图见 docs/evidence/；课程要求核对和范围限制见 docs/FINAL_ACCEPTANCE.md。
