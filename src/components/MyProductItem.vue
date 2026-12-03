@@ -30,6 +30,14 @@ defineEmits(['request-sold', 'confirm-sold', 'cancel-sold'])
     </div>
     <div class="mine-actions">
       <RouterLink class="button button-small" :to="`/items/${product.id}`">查看详情</RouterLink>
+      <RouterLink
+        v-if="!confirming"
+        class="button button-small"
+        :to="{ name: 'publish', query: { edit: product.id } }"
+        :aria-label="`编辑${product.title}`"
+      >
+        编辑商品
+      </RouterLink>
       <button
         v-if="product.status === 'available' && !confirming"
         class="button button-small button-primary"
