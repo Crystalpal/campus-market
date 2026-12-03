@@ -1,87 +1,135 @@
 # 校园集市 campus-market
 
-四人小组的校园二手交易 Web 课程项目，使用 Vue 3、Vite、Vue Router、Pinia 和 localStorage。
+校园集市是面向高校学生的二手物品交易课程原型。项目练习一个完整的 Vue 单页应用：学生浏览校园闲置、按条件发现商品、查看交易信息、发布或编辑自己的商品，并在售出后更新状态。A、B、C、D 的核心功能均已合入 dev；当前交付基线为 2026-12-03 的远程 dev 提交 aed2e3dfb21df610eb3d107cc0755cdc7efe859a。
 
-## 当前交付状态
+## 项目背景与使用场景
 
-- A 的商品广场已合入 `dev`，支持搜索、分类筛选、价格排序和详情跳转。
-- D 的公共工程和「我的发布」已合入 `dev`。已交付公共导航、路由、统一商品 Store、演示数据、状态筛选和标记已售。
-- B 的商品详情待正式交付，C 的发布与编辑待正式交付。目前对应路由显示占位页。
+校园内常有教材、数码配件、生活用品和运动器材闲置。原型围绕同校学生之间的本地信息展示与线下约定设计，供课程演示和前端工程练习使用。用户可以在商品广场查找商品，查看商品描述、成色、状态、联系方式和建议交易地点；演示用户也可以发布、编辑、筛选和标记自己的商品。
 
-## 运行与验证
+本项目是纯前端课程原型，没有真实账号认证、后端数据库或在线支付，也不执行真实交易。页面中的用户身份和联系方式为虚构演示数据。
 
-Node.js 需满足 `package.json` 的 `engines`（`^22.18.0 || >=24.12.0`），CI 使用 Node 24。依赖安装使用已提交的 `package-lock.json`。已有克隆的成员从项目根目录同步 `dev`，首次使用时先克隆仓库。
+## 功能
 
-```powershell
-git clone https://github.com/Crystalpal/campus-market.git
-cd campus-market
-git switch dev
-git pull --ff-only origin dev
-npm ci
-npm run dev
-```
+- 商品广场展示全部商品，支持按标题搜索、按分类筛选以及按最新发布、价格升序和降序排序；搜索与分类可以组合使用。
+- 商品详情展示图片、标题、价格、分类、成色、描述、发布时间、联系方式、交易地点和在售状态；无效商品 ID 会显示提示，图片加载失败会回退到本地占位图。
+- 发布商品提供标题、价格、分类、成色、描述、图片、联系方式和交易地点字段。表单验证必填内容、非负且最多两位小数的价格，以及 JPEG、PNG、WebP 图片类型和 500KB 大小限制。
+- 编辑商品通过单独的表单副本回填数据；不存在或非当前演示用户所有的商品会被拦截。取消编辑不更新 Store，保存时保留商品 ID、所有者、创建时间和状态。
+- 我的发布列出演示用户的商品和统计，支持全部、在售、已售筛选；标记已售前可确认或取消，确认后其他页面同步更新。
+- 图片先在浏览器读取和解码，再以 data URL 保存；读取期间会阻止提交。读取失败、超时、清除、换图和离开页面都会结束当前图片任务。
+- localStorage 写入失败时会显示提示并保留当前会话数据，可重试保存。图片加载失败会统一使用本地占位图。
 
-打开终端输出的本地地址。用 `npm run check` 运行规范、格式、测试和构建检查。用 `npm run build` 生成 `dist`，再用 `npm run preview` 预览构建产物。
+## 页面与路由
 
-## 常用命令
+| 页面       | 路由                           | 说明                                   |
+| ---------- | ------------------------------ | -------------------------------------- |
+| 商品广场   | /                              | 搜索、分类筛选、排序和商品卡片         |
+| 商品详情   | /items/:id                     | 商品信息、交易信息、状态及无效 ID 提示 |
+| 发布与编辑 | /publish、/publish?edit=商品ID | 新建商品或在权限校验后编辑现有商品     |
+| 我的发布   | /mine                          | 当前演示用户的商品、状态筛选和标记已售 |
+| 未匹配路由 | 其他路径                       | 404 提示页                             |
 
-| 命令                   | 用途                             |
-| ---------------------- | -------------------------------- |
-| `npm run dev`          | 启动开发服务                     |
-| `npm run lint:check`   | Oxlint + ESLint，只检查，不修改  |
-| `npm run lint`         | 自动修复可修复的规范问题         |
-| `npm run format`       | 统一源码、文档和配置格式         |
-| `npm run format:check` | 只检查格式                       |
-| `npm test`             | Store 行为测试，无需额外测试依赖 |
-| `npm run build`        | 构建到 dist                      |
-| `npm run check`        | 顺序执行规范、格式、测试和构建   |
-| `npm run preview`      | 本地预览已构建的 dist            |
+以上四个业务页面之外，应用另有一个通配 404 页面。
 
-## 路由与文件
+## 独立业务组件
 
-| 路径         | 页面文件                          | 负责成员                  |
-| ------------ | --------------------------------- | ------------------------- |
-| `/`          | `src/views/HomeView.vue`          | A                         |
-| `/items/:id` | `src/views/ProductDetailView.vue` | B                         |
-| `/publish`   | `src/views/PublishView.vue`       | C（发布及约定的编辑入口） |
-| `/mine`      | `src/views/MyProductsView.vue`    | D                         |
-| 其他路径     | `src/views/NotFoundView.vue`      | D                         |
+以下五个 Vue 子组件都在业务页面实际导入并挂载：
 
-公共文件由 D 维护：`src/App.vue`、`src/assets/base.css`、`src/assets/main.css`、`src/router/index.js`、`src/stores/product.js`、`src/data/mockProducts.js`、`src/utils/product.js` 和工程配置。
+| 组件                   | 实际引用                           | 职责                                                     |
+| ---------------------- | ---------------------------------- | -------------------------------------------------------- |
+| ProductCard.vue        | HomeView.vue                       | 显示商品图片、标题、分类、成色、价格和状态，提供详情跳转 |
+| ProductFilters.vue     | HomeView.vue                       | 搜索、分类和排序控件，通过 v-model 将状态传回父页面      |
+| MyProductItem.vue      | MyProductsView.vue                 | 显示单条我的发布记录，提供详情、编辑和标记已售入口       |
+| ProductStatusBadge.vue | ProductCard.vue、MyProductItem.vue | 在多个业务位置统一呈现在售或已售状态                     |
+| SoldConfirm.vue        | MyProductItem.vue                  | 呈现标记已售确认与取消操作，并通过事件通知父组件         |
 
-## 业务组件
+## 技术栈
 
-| 组件（`src/components/`） | 引用位置                               | 职责                                                                |
-| ------------------------- | -------------------------------------- | ------------------------------------------------------------------- |
-| `ProductCard.vue`         | `HomeView.vue`                         | 显示图片、标题、分类、成色和价格，整张卡片可进入详情。              |
-| `ProductFilters.vue`      | `HomeView.vue`                         | 通过三个 `v-model` 同步搜索词、分类和排序，重置后把焦点还给搜索框。 |
-| `MyProductItem.vue`       | `MyProductsView.vue`                   | 显示单条发布记录，提供详情和标记已售入口，并向页面传递操作事件。    |
-| `ProductStatusBadge.vue`  | `ProductCard.vue`、`MyProductItem.vue` | 根据传入状态统一显示「在售」或「已售」。                            |
-| `SoldConfirm.vue`         | `MyProductItem.vue`                    | 显示当前商品的确认提示，发出确认或取消事件。                        |
+- Vue 3、Composition API 和单文件组件
+- Vite 8 与 Vue 插件
+- Vue Router 5，使用 history 路由
+- Pinia 4 共享商品状态
+- 浏览器 localStorage 本地持久化
+- Node.js 内置测试运行器进行 Store 测试
+- Oxlint、ESLint、Prettier 和 Vite 生产构建组成工程检查
 
-页面从同一个 Pinia Store 读取商品。广场页面负责筛选和排序，我的发布页面收到确认事件后更新 Store。
+Node.js 版本需满足 package.json 中的 engines 条件：^22.18.0 或 >=24.12.0。
 
-## 数据与限制
+## 项目结构
 
-- 所有页面使用 `useProductStore()`，不要各自创建商品列表，不要各自操作持久化 key。
-- 固定演示用户为 `user_001`，通过 `store.currentUserId` 取得；这不是登录系统或权限认证。
-- localStorage key：`campus-market-products`。首次访问无记录时加载并保存 Mock；合法旧记录会保留，不会自动补成六件；早期 `/images/book.jpg` 会迁移为本地 SVG。
-- 已保存的 `[]` 保持为空；损坏 JSON、错误顶层类型或全部无效的记录回退到 Mock；混合记录会去掉无效/重复项。
-- 浏览器禁止存储或存储空间不足时，页面顶部提示未保存，当前会话仍可操作。恢复存储后点击“重试保存”或再次修改即可重试。
-- 商品图片可以是本地路径、图片 URL 或图片 data URL；上传表单由 C 处理，须限制体积，localStorage 不适合大图片。Mock 图片均为原创示意图，联系方式均为虚构演示数据。
-- 数据仅存在于当前浏览器和当前源，不会在成员、设备、不同端口之间共享；不提供跨标签同步。刷新当前源可以保留数据。
-- 本项目无后端、真实账户、订单、支付或真实交易能力。部署 history 路由时，服务器需将未知路径回退到 `index.html`。
+    src/
+      assets/          全局及基础样式
+      components/      五个业务子组件
+      data/            演示商品数据
+      router/          页面路由
+      stores/           Pinia 商品 Store
+      utils/            商品校验、价格日期格式化和图片回退
+      views/             四个业务页面及 404 页面
+      App.vue            公共导航、持久化错误提示和页面容器
+      main.js            应用入口
+    public/
+      images/           本地演示商品图和通用占位图
+    tests/              Store 测试
+    docs/               交接、验收、贡献和测试证据
+    package.json         依赖、脚本和 Node.js 版本要求
 
-仅在演示数据可清除时，可在浏览器开发者工具控制台重置；先导出需要保留的数据：
+## 商品数据结构
 
-```js
-localStorage.removeItem('campus-market-products')
-location.reload()
-```
+Store 中每个商品使用以下字段：
 
-## 待联调
+| 字段           | 类型             | 含义                               |
+| -------------- | ---------------- | ---------------------------------- |
+| id             | string           | 商品唯一标识                       |
+| title          | string           | 标题                               |
+| price          | number           | 非负价格                           |
+| category       | string           | 商品分类                           |
+| condition      | string           | 商品成色                           |
+| description    | string           | 商品描述                           |
+| image          | string           | 本地图片路径、图片 URL 或 data URL |
+| contact        | string           | 虚构演示联系方式                   |
+| pickupLocation | string           | 建议交易地点                       |
+| ownerId        | string           | 演示所有者标识                     |
+| status         | available / sold | 在售或已售                         |
+| createdAt      | ISO 日期字符串   | 创建时间                           |
 
-- B、C 正式交付后，联调发布、广场、详情、编辑、已售和刷新持久化流程。
-- C 的编辑表单可用后，由 D 对接「我的发布」的编辑入口。
+## 共享状态与持久化
 
-接口约定及分工见 [开发交接](docs/HANDOFF.md)。测试范围及结果见 [阶段性验收](docs/STAGE_ACCEPTANCE.md) 和 [D 的历史验证记录](docs/VALIDATION.md)。
+页面通过 useProductStore() 使用同一个 Pinia Store；页面组件不会各自复制商品列表或直接维护持久化数据。新增、编辑和标记已售都更新 Store，Store 监听商品变化并写入 localStorage 的 campus-market-products 键。
+
+首次打开且没有保存数据时载入六件本地演示商品。存储内容会做结构校验，去除无效或重复记录；损坏数据在满足回退规则时恢复演示数据。已保存的空数组仍为空。图片文件由表单转换为 data URL 后保存在当前浏览器中。
+
+演示用户 ID 是 user_001，只用于前端筛选和编辑界面约束，不构成身份验证。数据只在当前浏览器和当前站点源可见，不在设备、用户、端口或不同浏览器之间同步；清除站点存储会删除保存的数据。localStorage 容量有限，不适合大量图片。
+
+## 安装、启动、测试与构建
+
+    npm ci
+    npm run dev
+    npm run check
+    npm test
+    npm audit
+    npm run build
+    npm run preview
+
+npm run check 会依次执行 lint、格式检查、Store 测试和生产构建。npm run preview 用于本地预览已构建的 dist。部署 history 路由时，静态服务器需要把未知路径回退到 index.html。
+
+## 小组分工与协作
+
+按项目协作记录，A 完成交互式商品广场（PR #4）；B 完成商品详情与异常状态（PR #7）；C 完成发布、编辑和异步图片处理（PR #6）；D 完成公共工程、Store 与我的发布（PR #3），并对接我的发布编辑入口（PR #8）。工程质量、业务组件整理和依赖安全更新见 PR #5。各 PR 的详细范围与合并提交见 docs/CONTRIBUTIONS.md。
+
+GitHub PR 和提交记录只提供账号及代码事实，不能据此确认成员真实姓名、学号或账号与 A/B/C/D 的现实身份。相关个人信息待组员补充。
+
+协作时从最新 dev 建立独立功能分支，提交范围保持清晰，推送个人分支并创建目标为 dev 的 PR；经组长审核和 CI 检查后再合并。main 不用于日常开发。具体交接接口见 docs/HANDOFF.md。
+
+## 已知限制
+
+- 无真实账号、权限认证、服务端数据库、在线支付、订单或消息能力；编辑权限仅为前端演示约束。
+- 数据只保存在单一浏览器源的 localStorage，不支持跨端同步或多用户并发。
+- 联系方式和用户数据为虚构演示内容；页面不能用于联系真实卖家或完成交易。
+- 图片限 JPEG、PNG、WebP，原文件不超过 500KB；浏览器本地存储容量有限。
+- 本项目使用 Chromium 桌面浏览器设置视口尺寸进行自动回归；没有真实手机实机、Safari 或 Firefox 验收记录。
+- 使用 history 路由部署时需配置服务器回退到应用入口。
+
+## AI 辅助开发说明
+
+项目开发和本次交付整理使用了 AI 助手辅助代码审阅、实现建议、测试设计与执行记录整理、文档编写和证据归档。AI 生成或修改的内容仍需由项目成员审核。各成员分别使用了哪些 AI 工具、如何使用及个人贡献比例，现有 Git/PR 记录不足以确定，待成员补充。
+
+最终功能验收结果见 docs/FINAL_ACCEPTANCE.md，按时间保留的阶段记录见 docs/STAGE_ACCEPTANCE.md，真实测试材料见 docs/evidence/。
