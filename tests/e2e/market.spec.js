@@ -42,6 +42,13 @@ for (const origin of ['http://localhost:4319', 'http://' + lan?.address + ':4319
       await expect(p.locator('.image-preview img')).toHaveAttribute('src', src)
       await p.locator('button[type=submit]').click()
       await expect(p.locator('h1')).toHaveText('校园台灯')
+      if (!origin.includes('localhost')) {
+        expect(await p.evaluate(() => typeof navigator.clipboard)).toBe('undefined')
+        await p.getByRole('button', { name: '复制联系方式' }).click()
+        await expect(p.getByText('请长按或选中文本手动复制')).toBeVisible()
+        expect(await p.evaluate(() => getSelection().toString())).toBe('demo_test')
+        await expect(p.getByText('联系方式已复制', { exact: true })).toHaveCount(0)
+      }
       const original = (await data(p))[0]
       expect(original.id).toMatch(/^product_[0-9a-f-]{36}$/)
       await p.locator('.favorite').click()
@@ -210,4 +217,53 @@ test('按状态管理与重新上架存储恢复', async ({ page: p }) => {
   await expect(
     p.locator('.mine-item').filter({ hasText: '羽毛球拍' }).locator('.badge'),
   ).toHaveText('在售')
+})
+
+test('我的发布反复更换图片时重新应用占位图', async ({ page: p }) => {
+  const id = 'product_001'
+  const broken = 'data:image/png;base64,AAAA'
+  await p.addInitScript(
+    ([id, broken]) => {
+      const key = 'campus-market-products'
+      const stored = JSON.parse(localStorage.getItem(key) || 'null')
+      if (!stored || sessionStorage.getItem('image-history-fixture')) return
+      stored.find((item) => item.id === id).image = broken
+      localStorage.setItem(key, JSON.stringify(stored))
+      sessionStorage.setItem('image-history-fixture', '1')
+    },
+    [id, broken],
+  )
+  await p.goto('/mine')
+  await p.reload()
+  const row = p.locator('.mine-item').filter({ hasText: '二手数据结构教材' })
+  const image = row.locator('img')
+  const expectFallback = async () => {
+    await expect(image).toHaveAttribute('src', /placeholder[.]svg$/)
+    await expect.poll(() => image.evaluate((img) => img.naturalWidth)).toBeGreaterThan(0)
+  }
+  await expectFallback()
+  await row.getByRole('link', { name: '编辑二手数据结构教材' }).click()
+  const replacement = await photo(p, 'png', 'blue')
+  await expect(p.locator('.image-preview img')).toHaveAttribute('src', replacement)
+  await p.locator('button[type=submit]').click()
+  await expect(p).toHaveURL(/items\/product_001$/)
+  await p.locator('nav a[href="/mine"]').click()
+  await expect(image).toHaveAttribute('src', replacement)
+  await expect.poll(() => image.evaluate((img) => img.naturalWidth)).toBe(20)
+  // Keep the same listing mounted so a stale fallback flag would block the next fallback.
+  const update = (source) =>
+    p.evaluate(
+      ([id, source]) => {
+        const pinia = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia
+        pinia.state.value.product.products.find((item) => item.id === id).image = source
+      },
+      [id, source],
+    )
+  await update(broken)
+  await expectFallback()
+  await update(replacement)
+  await expect(image).toHaveAttribute('src', replacement)
+  await expect.poll(() => image.evaluate((img) => img.naturalWidth)).toBe(20)
+  await update(broken)
+  await expectFallback()
 })

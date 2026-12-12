@@ -31,7 +31,12 @@ defineEmits(['request-sold', 'confirm-sold', 'cancel-sold'])
       tabindex="-1"
       aria-hidden="true"
     >
-      <img :src="product.image" :alt="product.title" @error="handleProductImageError" />
+      <img
+        :key="product.image"
+        :src="product.image"
+        :alt="product.title"
+        @error="handleProductImageError"
+      />
     </RouterLink>
     <div class="mine-info">
       <div class="mine-title-line">
