@@ -10,11 +10,12 @@
     "lint": "run-s \"lint:*\"",
     "lint:oxlint": "oxlint . --fix",
     "lint:eslint": "eslint . --fix --cache",
-    "format": "prettier --write src/ tests/ docs/ README.md package.json index.html vite.config.js eslint.config.js",
+    "format": "prettier --write src/ tests/ docs/ README.md package.json index.html vite.config.js eslint.config.js playwright.config.js",
     "lint:check": "oxlint . && eslint .",
-    "format:check": "prettier --check src/ tests/ docs/ README.md package.json index.html vite.config.js eslint.config.js",
+    "format:check": "prettier --check src/ tests/ docs/ README.md package.json index.html vite.config.js eslint.config.js playwright.config.js",
     "test": "node --test tests/*.test.js",
-    "check": "npm run lint:check && npm run format:check && npm test && npm run build"
+    "check": "npm run lint:check && npm run format:check && npm test && npm run build",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "pinia": "^4.0.3",
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.61.1",
     "@vitejs/plugin-vue": "^6.0.8",
     "eslint": "^10.10.0",
     "eslint-config-prettier": "^10.1.8",
