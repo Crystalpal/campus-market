@@ -1,30 +1,12 @@
-<!--
-  PublishView.vue —— C 的交付：商品发布 + 编辑
-  路由：/publish（发布）      /publish?edit=商品id（编辑）
-  依据：《校园二手交易平台 ABC 开发协作手册》第 06、07 节 + 第 08 节统一 Store 约定
-
-  依赖（归 D 维护，本组件只读不改）：
-    @/stores/product.js  useProductStore()
-      products / currentUserId / getProductById(id) / addProduct(input)
-      updateProduct(id, patch) / persistenceError / saveProducts()
-    @/utils/product.js   PRODUCT_CATEGORIES、PRODUCT_CONDITIONS
-  全局样式类：panel、button、button-primary、muted、empty-state
-
-  两条硬约束（手册 06 节）：
-    1. 图片必须用 FileReader 转成 data URL 后再保存；禁止把 URL.createObjectURL 的临时 blob 地址存成商品图片。
-    2. 保存失败时保留表单并提示“仅当前页面有效”；重试时先把最新表单同步到同一件商品再 saveProducts()，绝不重复 addProduct。
--->
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useProductStore } from '@/stores/product.js'
 import { PRODUCT_CATEGORIES, PRODUCT_CONDITIONS } from '@/utils/product.js'
+import ProductImageInput from '@/components/ProductImageInput.vue'
 
 /* ---------------------------------------------------------------- 常量 */
 
-const MAX_IMAGE_SIZE = 500 * 1024 // 500KB，手册建议的页面规则，界面上要注明
-const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
-const ACCEPTED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp']
 const PRICE_PATTERN = /^\d+(\.\d{1,2})?$/
 
 /* ---------------------------------------------------------------- 基础 */
@@ -92,14 +74,9 @@ function emptyForm() {
   }
 }
 
+const imageProcessing = ref(false)
 const form = reactive(emptyForm())
 const fieldErrors = reactive({})
-const imageError = ref('')
-const imageInput = ref(null)
-/** 图片「读取 + 解码」进行中：期间禁止提交和重试保存，按钮和函数内部双重拦截 */
-const imageProcessing = ref(false)
-/** 图片“读取 + 解码”的令牌：切换模式、清除、重新选择时递增，旧回调一律作废，避免旧图串进新表单 */
-let imageReadToken = 0
 /** 编辑模式下商品原有的分类 / 成色：可能是历史扩展值，不在当前枚举里也要允许原样保留 */
 const originalCategory = ref('')
 const originalCondition = ref('')
@@ -172,12 +149,10 @@ function fillForm(product) {
 function loadFromRoute() {
   clearFeedback()
   clearAllFieldErrors()
-  imageError.value = ''
-  cancelImageTask() // 让还在读取/解码中的旧图片作废
+  imageProcessing.value = false
   originalCategory.value = ''
   originalCondition.value = ''
   pendingSave.value = null
-  if (imageInput.value) imageInput.value.value = ''
 
   if (!isEditMode.value) {
     Object.assign(form, emptyForm())
@@ -197,124 +172,6 @@ function loadFromRoute() {
 watch(editingId, loadFromRoute, { immediate: true })
 
 /* ---------------------------------------------------------------- 图片 */
-
-function fileExtension(name) {
-  return (
-    String(name || '')
-      .split('.')
-      .pop()
-      ?.toLowerCase() ?? ''
-  )
-}
-
-function formatSize(bytes) {
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`
-}
-
-/** 开始一次图片任务：先换令牌让所有旧回调失效，再进入“处理中”状态 */
-function beginImageTask() {
-  imageReadToken += 1
-  imageProcessing.value = true
-  return imageReadToken
-}
-
-/** 结束一次图片任务：令牌已过期就什么都不改（旧回调不能影响当前图片） */
-function finishImageTask(token) {
-  if (token !== imageReadToken) return false
-  imageProcessing.value = false
-  return true
-}
-
-/** 取消图片任务：清除、切换路由、组件卸载时调用 */
-function cancelImageTask() {
-  imageReadToken += 1
-  imageProcessing.value = false
-}
-
-function onImageChange(event) {
-  const input = event.target
-  const file = input.files?.[0]
-  imageError.value = ''
-
-  // 读完就清空 input，保证再次选择同一张图也能触发 change
-  input.value = ''
-
-  // 令牌在格式/大小校验之前就更新：重新选了不合法文件，之前那次读取也必须作废
-  const token = beginImageTask()
-
-  if (!file) {
-    finishImageTask(token)
-    return
-  }
-
-  const typeOk = ACCEPTED_TYPES.includes(file.type)
-  const extOk = ACCEPTED_EXTENSIONS.includes(fileExtension(file.name))
-  if (!typeOk && !extOk) {
-    finishImageTask(token)
-    imageError.value = '仅支持 JPEG、PNG、WebP 格式的图片'
-    return
-  }
-
-  if (file.size > MAX_IMAGE_SIZE) {
-    finishImageTask(token)
-    imageError.value = `图片 ${formatSize(file.size)}，超过单张 500KB 限制，请压缩后重新选择`
-    return
-  }
-
-  const reader = new FileReader()
-  reader.onload = () => {
-    if (token !== imageReadToken) return // 过期回调：直接丢弃，也不改 imageProcessing
-    const result = reader.result
-    if (typeof result !== 'string' || !result.startsWith('data:')) {
-      if (finishImageTask(token)) imageError.value = '图片读取失败，请重新选择'
-      return
-    }
-    verifyImage(result, token)
-  }
-  reader.onerror = () => {
-    if (finishImageTask(token)) imageError.value = '图片读取失败，请重新选择'
-  }
-  reader.readAsDataURL(file)
-}
-
-/**
- * 解码验证：损坏的 PNG 也能被 FileReader 读成 data URL，但浏览器解码会失败。
- * 只有真正解码成功才写进表单；失败时保留原来那张有效图片。
- */
-function verifyImage(dataUrl, token) {
-  const probe = new Image()
-  const timer = setTimeout(() => {
-    if (token !== imageReadToken) return
-    cancelImageTask()
-    imageError.value = '图片处理超时，请重新选择'
-  }, 10000)
-
-  probe.onload = () => {
-    clearTimeout(timer)
-    if (!finishImageTask(token)) return
-    form.image = dataUrl // 只有 data URL 才能持久化，blob: 地址刷新后会失效
-    imageError.value = ''
-  }
-  probe.onerror = () => {
-    clearTimeout(timer)
-    if (!finishImageTask(token)) return
-    imageError.value = '图片无法解码（文件可能已损坏），请重新选择；已保留原来的图片'
-  }
-  probe.src = dataUrl
-}
-
-function clearImage() {
-  cancelImageTask() // 作废正在读取的图片，避免清空后又被旧回调填回来
-  form.image = ''
-  imageError.value = ''
-  if (imageInput.value) imageInput.value.value = ''
-}
-
-// 组件卸载（离开页面）时让所有未完成的图片回调失效
-onBeforeUnmount(() => {
-  cancelImageTask()
-})
 
 /* ---------------------------------------------------------------- 校验 */
 
@@ -346,7 +203,9 @@ function validate() {
   if (!form.contact.trim()) fieldErrors.contact = '请填写联系方式（演示时用虚构信息）'
   if (!form.pickupLocation.trim()) fieldErrors.pickupLocation = '请填写交易地点'
 
-  return Object.keys(fieldErrors).length === 0
+  const valid = Object.keys(fieldErrors).length === 0
+  if (!valid) nextTick(() => document.querySelector('.publish-form [aria-invalid=true]')?.focus())
+  return valid
 }
 
 /* ---------------------------------------------------------------- 提交 */
@@ -468,7 +327,6 @@ function handleCancel() {
 <template>
   <section class="publish">
     <header class="publish-head">
-      <p class="eyebrow">{{ isEditMode ? '编辑商品' : '发布商品' }}</p>
       <h1 class="publish-title">{{ isEditMode ? '编辑商品信息' : '发布一件二手商品' }}</h1>
       <p class="muted">
         {{
@@ -504,6 +362,9 @@ function handleCancel() {
         <input
           id="product-title"
           v-model="form.title"
+          required
+          :aria-invalid="Boolean(fieldErrors.title)"
+          :aria-describedby="fieldErrors.title ? 'error-title' : undefined"
           class="control"
           :class="{ 'is-invalid': fieldErrors.title }"
           type="text"
@@ -511,7 +372,7 @@ function handleCancel() {
           placeholder="例如：数据结构（C 语言版）第 3 版"
           @input="clearFieldError('title')"
         />
-        <p v-if="fieldErrors.title" class="field-error">{{ fieldErrors.title }}</p>
+        <p id="error-title" v-if="fieldErrors.title" class="field-error">{{ fieldErrors.title }}</p>
       </div>
 
       <div class="grid-2">
@@ -522,6 +383,9 @@ function handleCancel() {
           <input
             id="product-price"
             v-model="form.price"
+            required
+            :aria-invalid="Boolean(fieldErrors.price)"
+            :aria-describedby="fieldErrors.price ? 'error-price' : undefined"
             class="control"
             :class="{ 'is-invalid': fieldErrors.price }"
             type="text"
@@ -530,7 +394,9 @@ function handleCancel() {
             placeholder="例如：25，免费填 0"
             @input="clearFieldError('price')"
           />
-          <p v-if="fieldErrors.price" class="field-error">{{ fieldErrors.price }}</p>
+          <p id="error-price" v-if="fieldErrors.price" class="field-error">
+            {{ fieldErrors.price }}
+          </p>
         </div>
 
         <div class="field">
@@ -540,6 +406,9 @@ function handleCancel() {
           <select
             id="product-category"
             v-model="form.category"
+            required
+            :aria-invalid="Boolean(fieldErrors.category)"
+            :aria-describedby="fieldErrors.category ? 'error-category' : undefined"
             class="control"
             :class="{ 'is-invalid': fieldErrors.category }"
             @change="clearFieldError('category')"
@@ -551,7 +420,9 @@ function handleCancel() {
               保留原分类：{{ legacyCategory }}
             </option>
           </select>
-          <p v-if="fieldErrors.category" class="field-error">{{ fieldErrors.category }}</p>
+          <p id="error-category" v-if="fieldErrors.category" class="field-error">
+            {{ fieldErrors.category }}
+          </p>
         </div>
       </div>
 
@@ -562,6 +433,9 @@ function handleCancel() {
         <select
           id="product-condition"
           v-model="form.condition"
+          required
+          :aria-invalid="Boolean(fieldErrors.condition)"
+          :aria-describedby="fieldErrors.condition ? 'error-condition' : undefined"
           class="control"
           :class="{ 'is-invalid': fieldErrors.condition }"
           @change="clearFieldError('condition')"
@@ -573,43 +447,16 @@ function handleCancel() {
             保留原成色：{{ legacyCondition }}
           </option>
         </select>
-        <p v-if="fieldErrors.condition" class="field-error">{{ fieldErrors.condition }}</p>
+        <p id="error-condition" v-if="fieldErrors.condition" class="field-error">
+          {{ fieldErrors.condition }}
+        </p>
       </div>
 
-      <div class="field">
-        <span class="field-label">商品图片</span>
-        <div class="image-row">
-          <div class="image-preview">
-            <img v-if="form.image" :src="form.image" alt="商品图片预览" />
-            <span v-else class="image-placeholder">未选择图片<br />将使用占位图</span>
-          </div>
-          <div class="image-actions">
-            <input
-              id="product-image"
-              ref="imageInput"
-              class="file-input"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              @change="onImageChange"
-            />
-            <div class="image-buttons">
-              <label class="button" for="product-image">{{
-                form.image ? '替换图片' : '选择图片'
-              }}</label>
-              <button v-if="form.image" class="button" type="button" @click="clearImage">
-                清除图片
-              </button>
-            </div>
-            <p v-if="imageProcessing" class="muted hint" role="status">图片读取/解码中，请稍候…</p>
-            <p class="muted hint">
-              支持 JPEG、PNG、WebP，单张原文件不超过 500KB；超出请先压缩。图片会转成 data URL
-              保存在浏览器本地，刷新后仍可用。
-            </p>
-            <p v-if="imageError" class="field-error">{{ imageError }}</p>
-          </div>
-        </div>
-      </div>
-
+      <ProductImageInput
+        :key="editingId"
+        v-model="form.image"
+        v-model:processing="imageProcessing"
+      />
       <div class="field">
         <label class="field-label" for="product-description">
           商品描述 <span class="required">*</span>
@@ -617,13 +464,18 @@ function handleCancel() {
         <textarea
           id="product-description"
           v-model="form.description"
+          required
+          :aria-invalid="Boolean(fieldErrors.description)"
+          :aria-describedby="fieldErrors.description ? 'error-description' : undefined"
           class="control"
           :class="{ 'is-invalid': fieldErrors.description }"
           rows="5"
           placeholder="写清版本、使用情况、有无笔记或破损等"
           @input="clearFieldError('description')"
         ></textarea>
-        <p v-if="fieldErrors.description" class="field-error">{{ fieldErrors.description }}</p>
+        <p id="error-description" v-if="fieldErrors.description" class="field-error">
+          {{ fieldErrors.description }}
+        </p>
       </div>
 
       <div class="grid-2">
@@ -634,6 +486,9 @@ function handleCancel() {
           <input
             id="product-contact"
             v-model="form.contact"
+            required
+            :aria-invalid="Boolean(fieldErrors.contact)"
+            :aria-describedby="fieldErrors.contact ? 'error-contact' : undefined"
             class="control"
             :class="{ 'is-invalid': fieldErrors.contact }"
             type="text"
@@ -641,7 +496,9 @@ function handleCancel() {
             placeholder="演示用虚构联系方式，例如 微信 demo_001"
             @input="clearFieldError('contact')"
           />
-          <p v-if="fieldErrors.contact" class="field-error">{{ fieldErrors.contact }}</p>
+          <p id="error-contact" v-if="fieldErrors.contact" class="field-error">
+            {{ fieldErrors.contact }}
+          </p>
         </div>
 
         <div class="field">
@@ -651,6 +508,9 @@ function handleCancel() {
           <input
             id="product-location"
             v-model="form.pickupLocation"
+            required
+            :aria-invalid="Boolean(fieldErrors.pickupLocation)"
+            :aria-describedby="fieldErrors.pickupLocation ? 'error-pickupLocation' : undefined"
             class="control"
             :class="{ 'is-invalid': fieldErrors.pickupLocation }"
             type="text"
@@ -658,7 +518,7 @@ function handleCancel() {
             placeholder="例如：图书馆东门"
             @input="clearFieldError('pickupLocation')"
           />
-          <p v-if="fieldErrors.pickupLocation" class="field-error">
+          <p id="error-pickupLocation" v-if="fieldErrors.pickupLocation" class="field-error">
             {{ fieldErrors.pickupLocation }}
           </p>
         </div>
@@ -709,7 +569,7 @@ function handleCancel() {
 .publish {
   display: grid;
   gap: 14px;
-  max-width: 820px;
+  width: 100%;
   min-width: 0;
 }
 
@@ -718,19 +578,11 @@ function handleCancel() {
   gap: 6px;
 }
 
-.eyebrow {
-  margin: 0;
-  font-size: 12px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #6b7a8d;
-}
-
 .publish-title {
   margin: 0;
-  font-size: 22px;
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
   line-height: 1.3;
-  color: #1f3d5a;
+  color: #17332d;
 }
 
 .publish-form {
@@ -767,7 +619,7 @@ function handleCancel() {
   width: 100%;
   min-width: 0;
   padding: 9px 11px;
-  border: 1px solid #d4dbe4;
+  border: 1px solid #81958e;
   border-radius: 6px;
   background: #fff;
   color: #1d2733;
@@ -776,7 +628,7 @@ function handleCancel() {
 }
 
 .control:focus {
-  border-color: #1f3d5a;
+  border-color: var(--color-primary);
   outline: 2px solid rgba(31, 61, 90, 0.16);
   outline-offset: 1px;
 }
@@ -795,77 +647,6 @@ textarea.control {
   font-size: 12.5px;
   line-height: 1.45;
   color: #c0392b;
-}
-
-.image-row {
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.image-preview {
-  display: grid;
-  place-items: center;
-  width: 112px;
-  height: 112px;
-  flex: none;
-  overflow: hidden;
-  border: 1px dashed #cfd7e1;
-  border-radius: 8px;
-  background: #f7f9fb;
-}
-
-.image-preview img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.image-placeholder {
-  padding: 0 8px;
-  font-size: 12px;
-  line-height: 1.5;
-  text-align: center;
-  color: #8695a6;
-}
-
-.image-actions {
-  display: grid;
-  gap: 8px;
-  flex: 1 1 240px;
-  min-width: 0;
-}
-
-.image-buttons {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.hint {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.55;
-}
-
-.file-input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-.publish-form label.button {
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
 }
 
 .feedback {
@@ -910,7 +691,7 @@ textarea.control {
   margin: 0 0 4px;
   font-size: 16px;
   font-weight: 600;
-  color: #1f3d5a;
+  color: var(--color-primary);
 }
 
 @media (max-width: 640px) {
@@ -918,16 +699,32 @@ textarea.control {
     grid-template-columns: 1fr;
   }
 
-  .publish-title {
-    font-size: 19px;
-  }
-
-  .image-row {
-    gap: 10px;
-  }
-
   .form-actions .button {
     flex: 1 1 auto;
+  }
+}
+@media (min-width: 950px) {
+  .publish-form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 32px;
+    align-items: start;
+  }
+  .publish-form > :nth-child(4) {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .publish-form > :nth-child(5) {
+    grid-column: 2;
+    grid-row: 3/5;
+  }
+  .publish-form > :nth-child(6) {
+    grid-column: 1;
+    grid-row: 4;
+  }
+  .feedback,
+  .pending,
+  .form-actions {
+    grid-column: 1/-1;
   }
 }
 </style>
