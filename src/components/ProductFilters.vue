@@ -2,6 +2,7 @@
 import { useTemplateRef } from 'vue'
 import { PRODUCT_CATEGORIES } from '@/utils/product.js'
 
+const status = defineModel('status', { type: String, required: true })
 const keyword = defineModel('keyword', { type: String, required: true })
 const category = defineModel('category', { type: String, required: true })
 const sortOrder = defineModel('sortOrder', { type: String, required: true })
@@ -32,11 +33,19 @@ defineExpose({ focusSearch })
     </div>
 
     <div class="square-field">
+      <label for="square-status">状态</label
+      ><select id="square-status" v-model="status">
+        <option value="">全部</option>
+        <option value="available">在售</option>
+        <option value="sold">已售</option>
+      </select>
+    </div>
+    <div class="square-field">
       <label for="product-square-sort">排序</label>
       <select id="product-square-sort" v-model="sortOrder">
         <option value="newest">最新发布</option>
-        <option value="price-asc">价格从低到高</option>
-        <option value="price-desc">价格从高到低</option>
+        <option value="price-asc">价格升序</option>
+        <option value="price-desc">价格降序</option>
       </select>
     </div>
   </div>
@@ -45,7 +54,7 @@ defineExpose({ focusSearch })
 <style scoped>
 .square-filters {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
   gap: 16px;
   padding: 16px;
 }
@@ -72,12 +81,32 @@ defineExpose({ focusSearch })
 
 @media (max-width: 760px) {
   .square-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 16px;
   }
 
   .square-search {
     grid-column: 1 / -1;
+  }
+  .square-filters {
+    gap: 10px;
+    padding: 12px;
+  }
+  .square-field select {
+    font-size: 14px;
+    padding: 3px;
+  }
+  .square-field {
+    font-size: 14px;
+    gap: 4px;
+  }
+}
+@media (max-width: 359px) {
+  .square-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .square-search {
+    grid-column: auto;
   }
 }
 </style>

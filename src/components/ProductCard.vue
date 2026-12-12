@@ -1,7 +1,10 @@
 <script setup>
+import FavoriteButton from './FavoriteButton.vue'
+import { useRoute } from 'vue-router'
 import { RouterLink } from 'vue-router'
 import ProductStatusBadge from '@/components/ProductStatusBadge.vue'
 import { formatPrice, handleProductImageError } from '@/utils/product.js'
+const route = useRoute()
 
 defineProps({
   product: { type: Object, required: true },
@@ -9,27 +12,56 @@ defineProps({
 </script>
 
 <template>
-  <RouterLink :to="{ name: 'product-detail', params: { id: product.id } }" class="square-card">
-    <img
-      :key="product.image"
-      :src="product.image"
-      alt=""
-      class="square-image"
-      loading="lazy"
-      @error="handleProductImageError"
-    />
-    <div class="square-card-body">
-      <h2>{{ product.title }}</h2>
-      <p class="square-meta muted">{{ product.category }} · {{ product.condition }}</p>
-      <div class="square-card-footer">
-        <span class="square-price">¥{{ formatPrice(product.price) }}</span>
-        <ProductStatusBadge :status="product.status" />
-      </div>
-    </div>
-  </RouterLink>
+  <div class="card-wrap">
+    <RouterLink
+      :to="{
+        name: 'product-detail',
+        params: { id: product.id },
+        query: route.name === 'home' ? route.query : {},
+      }"
+      class="square-card"
+    >
+      <img
+        :key="product.image"
+        :src="product.image"
+        alt=""
+        class="square-image"
+        loading="lazy"
+        @error="handleProductImageError"
+      />
+      <div class="square-card-body">
+        <h2>{{ product.title }}</h2>
+        <p class="square-meta muted">{{ product.category }} · {{ product.condition }}</p>
+        <div class="square-card-footer">
+          <span class="square-price">¥{{ formatPrice(product.price) }}</span>
+          <ProductStatusBadge :status="product.status" />
+        </div>
+      </div> </RouterLink
+    ><FavoriteButton :product="product" />
+  </div>
 </template>
 
 <style scoped>
+.card-wrap {
+  display: flex;
+  position: relative;
+  min-width: 0;
+  width: 100%;
+}
+.card-wrap .favorite {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  box-shadow: 0 2px 12px #17332d12;
+}
+@media (max-width: 480px) {
+  .card-wrap .favorite {
+    right: 4px;
+    top: 4px;
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+}
 .square-card {
   display: flex;
   flex: 1;
@@ -55,7 +87,7 @@ defineProps({
   aspect-ratio: 4 / 3;
   border-radius: 15px 15px 0 0;
   background: #edf3ef;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .square-card-body {

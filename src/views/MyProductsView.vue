@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, nextTick } from 'vue'
 import { RouterLink } from 'vue-router'
 import MyProductItem from '@/components/MyProductItem.vue'
 import { useProductStore } from '../stores/product.js'
@@ -32,18 +32,23 @@ function selectStatus(status) {
   pendingId.value = ''
 }
 function confirmSold(product) {
-  store.markAsSold(product.id)
+  const relist = product.status === 'sold'
+  const action = relist ? '重新上架' : '标记为已售'
+  if (relist) store.relistProduct(product.id)
+  else store.markAsSold(product.id)
+  if (selectedStatus.value !== 'all')
+    nextTick(() => document.querySelector('.filter-button.selected')?.focus())
   pendingId.value = ''
   message.value = store.persistenceError
-    ? `“${product.title}”已在当前页面标记为已售，但尚未保存到浏览器。`
-    : `“${product.title}”已标记为已售。`
+    ? `“${product.title}”已在当前页面${action}，但尚未保存到浏览器。`
+    : `“${product.title}”已${action}。`
 }
 </script>
 
 <template>
   <div class="page-heading mine-heading">
     <div>
-      <p class="eyebrow">MY CAMPUS FINDS</p>
+      <p class="eyebrow">闲置管理</p>
       <h1>我的发布</h1>
       <p class="muted">管理你的校园闲置，让每一件好物都有下一个故事。</p>
     </div>
@@ -54,10 +59,10 @@ function confirmSold(product) {
       <span>共发布</span><strong>{{ mine.length }}<small>件</small></strong>
     </div>
     <div>
-      <span>正在出售</span><strong>{{ availableCount }}<small>件</small></strong>
+      <span>在售</span><strong>{{ availableCount }}<small>件</small></strong>
     </div>
     <div>
-      <span>已找到新主人</span><strong>{{ soldCount }}<small>件</small></strong>
+      <span>已售</span><strong>{{ soldCount }}<small>件</small></strong>
     </div>
   </div>
   <p class="mine-message" role="status" aria-live="polite">{{ message }}</p>
@@ -145,7 +150,7 @@ function confirmSold(product) {
   font-size: 0.875rem;
 }
 .mine-message {
-  margin: 12px 0;
+  margin: 8px 0;
   color: var(--color-primary);
   min-height: 26px;
 }
@@ -201,6 +206,28 @@ function confirmSold(product) {
   .filter-button {
     flex: 1;
     padding-inline: 8px;
+  }
+}
+.mine-message:empty {
+  min-height: 0;
+}
+.mine-summary {
+  background: linear-gradient(105deg, #e4f3e9, #f7fbef);
+  color: #174b39;
+}
+@media (max-width: 600px) {
+  .mine-heading {
+    gap: 8px;
+  }
+  .mine-heading .muted,
+  .mine-heading .eyebrow {
+    display: none;
+  }
+  .mine-summary {
+    padding-block: 10px;
+  }
+  .mine-summary strong {
+    font-size: 22px;
   }
 }
 </style>
