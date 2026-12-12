@@ -17,6 +17,32 @@ const editableFields = [
 const storageWarning =
   '浏览器未能保存数据，本次修改仅在当前页面有效。请释放浏览器存储空间或允许网站存储后重试。'
 
+export function uniqueId(products, source = globalThis.crypto) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    let uuid
+    try {
+      uuid = source?.randomUUID?.()
+    } catch {
+      /* Try the byte API below. */
+    }
+    if (!uuid) {
+      try {
+        const bytes = source.getRandomValues(new Uint8Array(16))
+        bytes[6] = (bytes[6] & 15) | 64
+        bytes[8] = (bytes[8] & 63) | 128
+        uuid = Array.from(
+          bytes,
+          (v, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + v.toString(16).padStart(2, '0'),
+        ).join('')
+      } catch {
+        break
+      }
+    }
+    if (!products.some((item) => item.id === 'product_' + uuid)) return uuid
+  }
+  throw new Error('无法生成商品编号，请更换浏览器或使用 HTTPS 后重试')
+}
+
 function loadProducts() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -80,7 +106,7 @@ export const useProductStore = defineStore('product', () => {
     const fields = validateProductInput(input)
     const newProduct = {
       ...fields,
-      id: `product_${crypto.randomUUID()}`,
+      id: `product_${uniqueId(products.value)}`,
       ownerId: CURRENT_USER_ID,
       status: 'available',
       createdAt: new Date().toISOString(),
@@ -109,6 +135,12 @@ export const useProductStore = defineStore('product', () => {
     return product
   }
 
+  function relistProduct(id) {
+    const item = getProductById(id)
+    if (item?.ownerId !== CURRENT_USER_ID || item.status !== 'sold') return
+    item.status = 'available'
+    return item
+  }
   function getProductsByOwner(ownerId) {
     return products.value.filter((product) => product.ownerId === ownerId)
   }
@@ -122,6 +154,7 @@ export const useProductStore = defineStore('product', () => {
     addProduct,
     updateProduct,
     markAsSold,
+    relistProduct,
     getProductsByOwner,
   }
 })

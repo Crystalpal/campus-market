@@ -29,7 +29,11 @@ const input = () => ({
 })
 
 before(async () => {
-  server = await createServer({ configFile: false, server: { middlewareMode: true } })
+  server = await createServer({
+    configFile: false,
+    optimizeDeps: { noDiscovery: true },
+    server: { middlewareMode: true },
+  })
   ;({ useProductStore, STORAGE_KEY } = await server.ssrLoadModule('/src/stores/product.js'))
   ;({ mockProducts } = await server.ssrLoadModule('/src/data/mockProducts.js'))
 })
@@ -173,4 +177,48 @@ test('浏览器禁止访问 localStorage 时页面仍可初始化和操作', () 
   assert.equal(store.products.length, 6)
   assert.ok(store.persistenceError)
   assert.equal(store.addProduct(input()).status, 'available')
+})
+
+test('原生 UUID、冲突重试、普通 HTTP 与异常', async () => {
+  const { uniqueId } = await server.ssrLoadModule('/src/stores/product.js')
+  const queue = ['existing', 'new']
+  assert.equal(uniqueId([{ id: 'product_existing' }], { randomUUID: () => queue.shift() }), 'new')
+  assert.match(
+    uniqueId([], { getRandomValues: (a) => a.fill(255) }),
+    /^ffffffff-ffff-4fff-bfff-ffffffffffff$/,
+  )
+  assert.throws(() => uniqueId([], {}), /商品编号/)
+  assert.throws(
+    () => uniqueId([{ id: 'product_taken' }], { randomUUID: () => 'taken' }),
+    /商品编号/,
+  )
+})
+test('仅本人已售商品可上架且其他字段和持久化保持', () => {
+  const store = makeStore()
+  const product = store.getProductById('product_005')
+  const expected = { ...product, status: 'available' }
+  assert.equal(store.relistProduct('product_006'), undefined)
+  assert.deepEqual(store.relistProduct(product.id), expected)
+  assert.equal(store.relistProduct(product.id), undefined)
+  assert.deepEqual(makeStore().getProductById(product.id), expected)
+})
+test('收藏去重、无效 ID、最新价格和存储错误', async () => {
+  const { useFavoritesStore, FAVORITES_KEY } = await server.ssrLoadModule(
+    '/src/stores/favorites.js',
+  )
+  memory.set(FAVORITES_KEY, '{')
+  assert.equal(useFavoritesStore(createPinia()).items.length, 0)
+  memory.set(FAVORITES_KEY, JSON.stringify(['product_001', 'product_001', 'missing']))
+  const pinia = createPinia()
+  const fav = useFavoritesStore(pinia)
+  assert.equal(fav.items.length, 1)
+  useProductStore(pinia).updateProduct('product_001', { price: 88 })
+  assert.equal(fav.items[0].price, 88)
+  fav.toggle('product_001')
+  assert.equal(memory.get(FAVORITES_KEY), '[]')
+  localStorage.setItem = () => {
+    throw Error()
+  }
+  fav.toggle('product_001')
+  assert.ok(fav.error)
 })
