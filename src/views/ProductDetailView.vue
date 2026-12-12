@@ -1,5 +1,7 @@
 <script setup>
-import { computed } from 'vue'
+import FavoriteButton from '@/components/FavoriteButton.vue'
+import ProductStatusBadge from '@/components/ProductStatusBadge.vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useProductStore } from '../stores/product.js'
 import { formatDate, formatPrice, handleProductImageError } from '../utils/product.js'
@@ -8,11 +10,33 @@ const route = useRoute()
 const store = useProductStore()
 
 const product = computed(() => store.getProductById(route.params.id))
+const feedback = ref('')
+const contact = ref(null)
+watch(product, () => {
+  feedback.value = ''
+})
+async function copyContact() {
+  const current = product.value
+  try {
+    await navigator.clipboard.writeText(current.contact)
+    if (current === product.value) feedback.value = '联系方式已复制'
+  } catch {
+    if (current !== product.value) return
+    feedback.value = '请长按或选中文本手动复制'
+    const range = document.createRange()
+    range.selectNodeContents(contact.value)
+    const selection = window.getSelection()
+    selection.removeAllRanges()
+    selection.addRange(range)
+  }
+}
 </script>
 
 <template>
   <div class="detail-page">
-    <RouterLink class="button back-link" to="/">返回商品广场</RouterLink>
+    <RouterLink class="button back-link" :to="{ name: 'home', query: route.query }"
+      >返回商品广场</RouterLink
+    >
 
     <article v-if="product" class="detail-grid">
       <div class="panel product-media">
@@ -28,15 +52,15 @@ const product = computed(() => store.getProductById(route.params.id))
       <div class="detail-content">
         <header class="panel detail-section">
           <div class="product-tags">
-            <span class="badge" :class="{ 'badge-sold': product.status === 'sold' }">
-              {{ product.status === 'sold' ? '已售' : '在售' }}
-            </span>
-            <span class="badge">{{ product.category }}</span>
+            <ProductStatusBadge :status="product.status" /><span class="badge">{{
+              product.category
+            }}</span>
             <span class="badge">{{ product.condition }}</span>
           </div>
           <h1 class="product-title">{{ product.title }}</h1>
           <p class="product-price">¥{{ formatPrice(product.price) }}</p>
           <p class="muted published-at">发布于 {{ formatDate(product.createdAt) }}</p>
+          <FavoriteButton :product="product" />
         </header>
 
         <section class="panel detail-section">
@@ -50,7 +74,13 @@ const product = computed(() => store.getProductById(route.params.id))
           <dl class="trade-details">
             <div>
               <dt class="muted">联系方式</dt>
-              <dd class="multiline">{{ product.contact }}</dd>
+              <dd>
+                <span ref="contact" class="multiline">{{ product.contact }}</span>
+                <button type="button" class="button button-small" @click="copyContact">
+                  复制联系方式
+                </button>
+                <p role="status">{{ feedback }}</p>
+              </dd>
             </div>
             <div>
               <dt class="muted">交易地点</dt>
@@ -156,5 +186,32 @@ const product = computed(() => store.getProductById(route.params.id))
   .detail-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+@media (max-width: 767px) {
+  .detail-content {
+    display: contents;
+  }
+  .detail-content header {
+    grid-row: 1;
+  }
+  .product-image {
+    max-height: 240px;
+  }
+}
+.trade-details dd span {
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.product-price {
+  color: var(--color-primary);
+}
+.detail-section .favorite {
+  justify-self: start;
+}
+.trade-details dd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 </style>

@@ -16,6 +16,12 @@ const router = createRouter({
       meta: { title: '商品详情' },
     },
     { path: '/publish', name: 'publish', component: PublishView, meta: { title: '发布商品' } },
+    {
+      path: '/favorites',
+      name: 'favorites',
+      component: () => import('../views/FavoritesView.vue'),
+      meta: { title: '我的收藏' },
+    },
     { path: '/mine', name: 'my-products', component: MyProductsView, meta: { title: '我的发布' } },
     {
       path: '/:pathMatch(.*)*',

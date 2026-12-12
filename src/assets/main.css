@@ -232,3 +232,138 @@
     font-size: 0.875rem;
   }
 }
+
+.square-count {
+  margin: 24px 0 16px;
+}
+
+.square-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.square-item {
+  display: flex;
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .square-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+@media (max-width: 359px) {
+  .square-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.market-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background:
+    radial-gradient(circle at 72% 170%, #bfe4cf 0 26%, transparent 26.2%),
+    linear-gradient(110deg, #e3f3e8, #eff6d8);
+  padding: 32px 36px;
+  border-radius: 22px;
+  margin-bottom: 20px;
+}
+.market-hero h1 {
+  margin: 0 0 4px;
+  color: #114e3d;
+}
+.market-hero p {
+  margin: 0;
+  color: #34594c;
+}
+.market-hero a {
+  flex: none;
+}
+.square-count {
+  display: inline-block;
+}
+.reset-filters {
+  margin-left: 16px;
+  color: var(--color-primary);
+  border: 0;
+  background: none;
+  text-decoration: underline;
+}
+.panel,
+.square-card {
+  box-shadow: 0 4px 16px #10352906;
+}
+.square-filters select,
+.square-filters input {
+  border-color: #81958e;
+}
+@media (max-width: 900px) {
+  .header-inner {
+    flex-wrap: wrap;
+  }
+  .main-nav {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+  .nav-link {
+    font-size: 14px;
+    padding: 10px 3px;
+  }
+}
+@media (max-width: 600px) {
+  .market-hero {
+    padding: 15px;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .market-hero p {
+    font-size: 13px;
+  }
+  .market-hero h1 {
+    font-size: 24px;
+  }
+  .market-hero a {
+    font-size: 14px;
+    padding: 8px;
+  }
+  .page-main {
+    padding-top: 16px;
+  }
+  .header-inner {
+    gap: 8px;
+    padding-top: 10px;
+  }
+  .main-nav {
+    padding-bottom: 6px;
+  }
+  .square-count {
+    margin: 14px 0;
+  }
+  .square-grid {
+    gap: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .market-hero p {
+    max-width: 15em;
+  }
+  .square-filters select {
+    min-width: 0;
+    text-overflow: ellipsis;
+  }
+}
+input::placeholder,
+textarea::placeholder {
+  color: #596b65;
+  opacity: 1;
+}

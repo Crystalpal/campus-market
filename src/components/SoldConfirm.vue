@@ -1,19 +1,22 @@
 <script setup>
-defineProps({
-  title: { type: String, required: true },
-})
+import { ref, onMounted } from 'vue'
+const cancel = ref(null)
+onMounted(() => cancel.value.focus())
+defineProps({ relist: Boolean, title: { type: String, required: true } })
 
 defineEmits(['confirm', 'cancel'])
 </script>
 
 <template>
   <div class="sold-confirmation">
-    <p>确认“{{ title }}”已售出？确认后将显示为已售。</p>
+    <p>{{ relist ? '确认重新上架' : '确认标记已售' }}“{{ title }}”？</p>
     <div>
       <button type="button" class="button button-small button-primary" @click="$emit('confirm')">
-        确认已售
+        {{ relist ? '确认上架' : '确认已售' }}
       </button>
-      <button type="button" class="button button-small" @click="$emit('cancel')">取消</button>
+      <button ref="cancel" type="button" class="button button-small" @click="$emit('cancel')">
+        取消
+      </button>
     </div>
   </div>
 </template>

@@ -108,3 +108,7 @@ B 的商品详情尚未交付。C 的发布和编辑保存后会跳转到 `/item
 - 本地 Git 无法连接 GitHub 时，通过 GitHub API 获取远程文件并用 Git tree/blob SHA 重建验证，方法和同步异常详情见 docs/FINAL_ACCEPTANCE.md。
 
 最终测试报告、JSON 和代表性截图见 docs/evidence/；课程要求核对和范围限制见 docs/FINAL_ACCEPTANCE.md。
+
+## 第二轮产品优化 · 2026-12-12
+
+第一阶段正式 main af6afa7 和本轮 dev afa59ad 的文件树相同。升级后覆盖五个业务页面、七个业务组件和两个 Pinia Store。12 项单元测试、16 项 Chromium 回归、24 个布局组合通过。普通 HTTP 实测使用同一台电脑的非回环 IPv4。参见[本轮说明](UPGRADE.md)。

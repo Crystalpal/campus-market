@@ -3,23 +3,46 @@ import { RouterLink } from 'vue-router'
 import ProductStatusBadge from '@/components/ProductStatusBadge.vue'
 import SoldConfirm from '@/components/SoldConfirm.vue'
 import { formatDate, formatPrice, handleProductImageError } from '@/utils/product.js'
+import { ref, watch, nextTick } from 'vue'
 
-defineProps({
+const trigger = ref(null)
+const props = defineProps({
   product: { type: Object, required: true },
   confirming: Boolean,
 })
 
+watch(
+  () => props.confirming,
+  async (active) => {
+    if (!active) {
+      await nextTick()
+      trigger.value?.focus()
+    }
+  },
+)
 defineEmits(['request-sold', 'confirm-sold', 'cancel-sold'])
 </script>
 
 <template>
   <li class="mine-item">
-    <RouterLink :to="`/items/${product.id}`" class="product-thumbnail">
-      <img :src="product.image" :alt="product.title" @error="handleProductImageError" />
+    <RouterLink
+      :to="`/items/${product.id}`"
+      class="product-thumbnail"
+      tabindex="-1"
+      aria-hidden="true"
+    >
+      <img
+        :key="product.image"
+        :src="product.image"
+        :alt="product.title"
+        @error="handleProductImageError"
+      />
     </RouterLink>
     <div class="mine-info">
       <div class="mine-title-line">
-        <RouterLink :to="`/items/${product.id}`" class="mine-title">{{ product.title }}</RouterLink>
+        <RouterLink :to="`/items/${product.id}`" class="mine-title" tabindex="-1">{{
+          product.title
+        }}</RouterLink>
         <ProductStatusBadge :status="product.status" />
       </div>
       <p class="mine-meta">{{ product.category }} · {{ product.condition }}</p>
@@ -39,18 +62,24 @@ defineEmits(['request-sold', 'confirm-sold', 'cancel-sold'])
         编辑商品
       </RouterLink>
       <button
-        v-if="product.status === 'available' && !confirming"
+        ref="trigger"
+        v-if="!confirming"
         class="button button-small button-primary"
         type="button"
-        :aria-label="`将${product.title}标记为已售`"
+        :aria-label="
+          product.status === 'sold'
+            ? '重新上架' + product.title
+            : '将' + product.title + '标记为已售'
+        "
         @click="$emit('request-sold')"
       >
-        标记已售
+        {{ product.status === 'sold' ? '重新上架' : '标记已售' }}
       </button>
     </div>
     <SoldConfirm
       v-if="confirming"
       :title="product.title"
+      :relist="product.status === 'sold'"
       @confirm="$emit('confirm-sold')"
       @cancel="$emit('cancel-sold')"
     />

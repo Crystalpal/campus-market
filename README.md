@@ -1,6 +1,8 @@
 # 校园集市 campus-market
 
-校园集市是面向高校学生的二手物品交易课程原型。项目练习一个完整的 Vue 单页应用：学生浏览校园闲置、按条件发现商品、查看交易信息、发布或编辑自己的商品，并在售出后更新状态。A、B、C、D 的核心功能均已合入 dev；当前交付基线为 2026-12-03 的远程 dev 提交 aed2e3dfb21df610eb3d107cc0755cdc7efe859a。
+校园集市是面向高校学生的二手物品交易课程原型。项目练习一个完整的 Vue 单页应用：学生浏览校园闲置、按条件发现商品、查看交易信息、发布或编辑自己的商品，并在售出后更新状态。第一阶段正式版为 main @ af6afa7。本分支基于 dev @ afa59ad，由组长组织第二轮优化，使用 Codex 辅助实施。
+
+[第二轮架构、验收和真机步骤](docs/UPGRADE.md) · [贡献和 AI 记录](docs/CONTRIBUTIONS.md) · [历史验收](docs/STAGE_ACCEPTANCE.md)
 
 ## 项目背景与使用场景
 
@@ -9,6 +11,10 @@
 本项目是纯前端课程原型，没有真实账号认证、后端数据库或在线支付，也不执行真实交易。页面中的用户身份和联系方式为虚构演示数据。
 
 ## 功能
+
+- 广场支持在售／已售、关键词、分类和排序组合，详情返回、前进后退及刷新可恢复。URL 参数见第二轮说明。
+- 广场和详情可以收藏或取消收藏。我的收藏直接展示商品最新信息，已售商品可继续保留。独立存储键为 campus-market-favorites。
+- 详情支持复制演示联系方式，权限拒绝或浏览器缺少接口时可手动复制。自己的已售商品可确认重新上架。
 
 - 商品广场展示全部商品，支持按标题搜索、按分类筛选以及按最新发布、价格升序和降序排序；搜索与分类可以组合使用。
 - 商品详情展示图片、标题、价格、分类、成色、描述、发布时间、联系方式、交易地点和在售状态；无效商品 ID 会显示提示，图片加载失败会回退到本地占位图。
@@ -26,21 +32,24 @@
 | 商品详情   | /items/:id                     | 商品信息、交易信息、状态及无效 ID 提示 |
 | 发布与编辑 | /publish、/publish?edit=商品ID | 新建商品或在权限校验后编辑现有商品     |
 | 我的发布   | /mine                          | 当前演示用户的商品、状态筛选和标记已售 |
+| 我的收藏   | /favorites                     | 收藏列表、状态与取消收藏               |
 | 未匹配路由 | 其他路径                       | 404 提示页                             |
 
-以上四个业务页面之外，应用另有一个通配 404 页面。
+以上五个业务页面之外，应用另有一个通配 404 页面。
 
 ## 独立业务组件
 
-以下五个 Vue 子组件都在业务页面实际导入并挂载：
+以下七个 Vue 子组件都在业务页面实际导入并挂载：
 
-| 组件                   | 实际引用                           | 职责                                                     |
-| ---------------------- | ---------------------------------- | -------------------------------------------------------- |
-| ProductCard.vue        | HomeView.vue                       | 显示商品图片、标题、分类、成色、价格和状态，提供详情跳转 |
-| ProductFilters.vue     | HomeView.vue                       | 搜索、分类和排序控件，通过 v-model 将状态传回父页面      |
-| MyProductItem.vue      | MyProductsView.vue                 | 显示单条我的发布记录，提供详情、编辑和标记已售入口       |
-| ProductStatusBadge.vue | ProductCard.vue、MyProductItem.vue | 在多个业务位置统一呈现在售或已售状态                     |
-| SoldConfirm.vue        | MyProductItem.vue                  | 呈现标记已售确认与取消操作，并通过事件通知父组件         |
+| 组件                   | 实际引用                                                  | 职责                                                      |
+| ---------------------- | --------------------------------------------------------- | --------------------------------------------------------- |
+| ProductCard.vue        | HomeView.vue、FavoritesView.vue                           | 显示商品图片、标题、分类、成色、价格和状态，提供详情跳转  |
+| ProductFilters.vue     | HomeView.vue                                              | 搜索、分类、状态和排序控件，通过 v-model 将状态传回父页面 |
+| MyProductItem.vue      | MyProductsView.vue                                        | 显示单条我的发布记录，提供详情、编辑和标记已售入口        |
+| ProductStatusBadge.vue | ProductCard.vue、MyProductItem.vue、ProductDetailView.vue | 在多个业务位置统一呈现在售或已售状态                      |
+| SoldConfirm.vue        | MyProductItem.vue                                         | 呈现售出与重新上架的确认和取消，并通过事件通知父组件      |
+| FavoriteButton.vue     | ProductCard、ProductDetailView                            | 收藏切换、按压状态与可访问名称                            |
+| ProductImageInput.vue  | PublishView                                               | 读取、解码、取消和预览图片                                |
 
 ## 技术栈
 
@@ -58,12 +67,12 @@ Node.js 版本需满足 package.json 中的 engines 条件：^22.18.0 或 >=24.1
 
     src/
       assets/          全局及基础样式
-      components/      五个业务子组件
+      components/      七个业务子组件
       data/            演示商品数据
       router/          页面路由
       stores/           Pinia 商品 Store
       utils/            商品校验、价格日期格式化和图片回退
-      views/             四个业务页面及 404 页面
+      views/             五个业务页面及 404 页面
       App.vue            公共导航、持久化错误提示和页面容器
       main.js            应用入口
     public/
@@ -93,7 +102,7 @@ Store 中每个商品使用以下字段：
 
 ## 共享状态与持久化
 
-页面通过 useProductStore() 使用同一个 Pinia Store；页面组件不会各自复制商品列表或直接维护持久化数据。新增、编辑和标记已售都更新 Store，Store 监听商品变化并写入 localStorage 的 campus-market-products 键。
+收藏 Store 只存 ID，通过商品 Store 派生列表。页面通过 useProductStore() 使用同一个 Pinia Store；页面组件不会各自复制商品列表或直接维护持久化数据。新增、编辑和标记已售都更新 Store，Store 监听商品变化并写入 localStorage 的 campus-market-products 键。
 
 首次打开且没有保存数据时载入六件本地演示商品。存储内容会做结构校验，去除无效或重复记录；损坏数据在满足回退规则时恢复演示数据。已保存的空数组仍为空。图片文件由表单转换为 data URL 后保存在当前浏览器中。
 
@@ -101,13 +110,19 @@ Store 中每个商品使用以下字段：
 
 ## 安装、启动、测试与构建
 
-    npm ci
+    npm install
+    # 或使用 npm ci 按锁文件进行干净安装
     npm run dev
     npm run check
     npm test
     npm audit
     npm run build
     npm run preview
+
+浏览器回归在单独终端运行，需空闲端口 4319 和非回环 IPv4 网卡。
+
+    npx playwright install chromium
+    npm run test:e2e
 
 npm run check 会依次执行 lint、格式检查、Store 测试和生产构建。npm run preview 用于本地预览已构建的 dist。部署 history 路由时，静态服务器需要把未知路径回退到 index.html。
 
@@ -133,3 +148,27 @@ GitHub PR 和提交记录只提供账号及代码事实，不能据此确认成�
 项目开发和本次交付整理使用了 AI 助手辅助代码审阅、实现建议、测试设计与执行记录整理、文档编写和证据归档。AI 生成或修改的内容仍需由项目成员审核。各成员分别使用了哪些 AI 工具、如何使用及个人贡献比例，现有 Git/PR 记录不足以确定，待成员补充。
 
 最终功能验收结果见 docs/FINAL_ACCEPTANCE.md，按时间保留的阶段记录见 docs/STAGE_ACCEPTANCE.md，真实测试材料见 docs/evidence/。
+
+## 教师课程要求对照
+
+按教师 PPT 第 8 页原文核对。项目额外实现的收藏、重新上架和 E2E 属于本项目的扩展。
+
+| 教师最低功能要求                        | 当前候选版证据                                                                                       |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| 1. 至少 3 个页面或视图。                | 5 个业务页面，发布与编辑共用一个页面，另有 404。                                                     |
+| 2. 至少 5 个有实际意义的 Vue 组件。     | 7 个实际挂载的业务子组件，含商品卡、筛选控件、状态标签、个人商品条目、状态确认、收藏按钮和图片输入。 |
+| 3. 使用 Vue Router 实现页面切换。       | 广场、详情、发布与编辑、我的发布和我的收藏由 Router 管理，详情支持参数，筛选支持查询恢复。           |
+| 4. 至少包含一个表单和表单验证。         | 发布与编辑验证必填、价格、图片，错误关联字段并定位焦点。                                             |
+| 5. 至少包含一个列表数据处理功能。       | 广场派生商品列表并排序，我的发布派生状态统计。                                                       |
+| 6. 搜索、筛选、排序、分页中至少两项。   | 广场支持标题搜索、分类与状态筛选、价格和时间排序，共三项。                                           |
+| 7. 至少使用一次共享状态管理。           | Pinia 商品 Store 和收藏 Store 在多个页面共享。                                                       |
+| 8. 至少实现一次数据持久化或 Mock 数据。 | 内置 Mock 商品，两组 localStorage 键保存商品和收藏。                                                 |
+| 9. 适配桌面端和手机端。                 | CSS 响应式布局，六种业务状态在四个 Chromium 视口共 24 组通过，手机实机待验。                         |
+
+指定技术为 Vue 3、Vite、Vue Router、Pinia 或其他状态管理、JavaScript 或 TypeScript、CSS 响应式布局、Git、ESLint 和 Prettier。项目分别使用 Vue 3、Vite、Vue Router、Pinia、JavaScript、CSS、Git、ESLint 和 Prettier。教师指定的 `npm install`、`npm run dev`、`npm run build` 已在升级版独立目录实际执行。
+
+## 正式提交材料
+
+组长统一提交六分钟以内的演示视频、项目报告 PDF、GitHub 或 Gitee 源码地址和 README。PDF 使用“小组序号-小组长姓名-项目名称.pdf”命名。README 需包含环境、安装及运行说明。报告须客观记录成员具体分工及工作占比。截止日期为 2027 年 1 月 4 日。课程取消公开展示，统一录制视频。
+
+仍待完成或确认的事项包括手机实机验证、真实系统剪贴板成功写入、成员姓名和学号、工作占比、个人 AI 使用与复核细节、本地 Git 同步，以及视频、PDF 和教师的源码访问权限。
