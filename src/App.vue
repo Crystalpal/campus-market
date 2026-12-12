@@ -1,7 +1,9 @@
 <script setup>
 import { RouterLink, RouterView } from 'vue-router'
 import { useProductStore } from './stores/product.js'
+import { useFavoritesStore } from './stores/favorites.js'
 
+const favorites = useFavoritesStore()
 const store = useProductStore()
 </script>
 
@@ -17,6 +19,7 @@ const store = useProductStore()
         <RouterLink class="nav-link" to="/">商品广场</RouterLink>
         <RouterLink class="nav-link" to="/publish">发布商品</RouterLink>
         <RouterLink class="nav-link" to="/mine">我的发布</RouterLink>
+        <RouterLink class="nav-link" to="/favorites">我的收藏</RouterLink>
       </nav>
       <span class="demo-user">演示用户</span>
     </div>
@@ -27,6 +30,9 @@ const store = useProductStore()
       <button class="button button-small" type="button" @click="store.saveProducts()">
         重试保存
       </button>
+    </div>
+    <div v-if="favorites.error" class="notice" role="alert">
+      {{ favorites.error }} <button class="button" @click="favorites.save">重试收藏</button>
     </div>
     <RouterView />
   </main>
