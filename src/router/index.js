@@ -6,7 +6,11 @@ import MyProductsView from '../views/MyProductsView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  scrollBehavior: () => ({ top: 0 }),
+  scrollBehavior: (to, from, savedPosition) => {
+    if (savedPosition) return savedPosition
+    if (to.path === from.path) return false
+    return { top: 0 }
+  },
   routes: [
     { path: '/', name: 'home', component: HomeView, meta: { title: '商品广场' } },
     {
@@ -16,6 +20,12 @@ const router = createRouter({
       meta: { title: '商品详情' },
     },
     { path: '/publish', name: 'publish', component: PublishView, meta: { title: '发布商品' } },
+    {
+      path: '/messages',
+      name: 'messages',
+      component: () => import('../views/MessagesView.vue'),
+      meta: { title: '咨询消息' },
+    },
     {
       path: '/favorites',
       name: 'favorites',
@@ -31,7 +41,9 @@ const router = createRouter({
     },
   ],
 })
+
 router.afterEach((to) => {
   document.title = `${to.meta.title || '校园集市'} · 校园集市`
 })
+
 export default router
