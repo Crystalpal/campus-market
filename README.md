@@ -1,8 +1,8 @@
 # 校园集市 campus-market
 
-校园集市是面向高校学生的二手物品交易课程原型。项目练习一个完整的 Vue 单页应用：学生浏览校园闲置、按条件发现商品、查看交易信息、发布或编辑自己的商品，并在售出后更新状态。第一阶段正式版为 main @ af6afa7。本分支基于 dev @ afa59ad，由组长组织第二轮优化，使用 Codex 辅助实施。
+校园集市是面向高校学生的二手物品交易课程原型。项目练习一个完整的 Vue 3 单页应用：学生浏览校园闲置、按条件与校园专题发现商品、查看多角度实拍与交易信息、发起站内咨询与校内面交约定、发布或编辑多图商品，并管理在售 / 已预留 / 已售状态。第一阶段正式版为 main @ af6afa7，第二轮交付版为 main @ c5d2f6e；本分支 `feat/product-experience-v3` 在保留既有契约与历史贡献的前提下完成第三轮产品级视觉与体验重构。
 
-[第二轮架构、验收和真机步骤](docs/UPGRADE.md) · [贡献和 AI 记录](docs/CONTRIBUTIONS.md) · [历史验收](docs/STAGE_ACCEPTANCE.md)
+[第三轮设计与验收报告（V3）](docs/V3_DESIGN_AND_ACCEPTANCE.md) · [V3 素材与授权溯源](docs/V3_ASSETS.md) · [第二轮说明](docs/UPGRADE.md) · [贡献和 AI 记录](docs/CONTRIBUTIONS.md) · [历史验收](docs/STAGE_ACCEPTANCE.md)
 
 ## 项目背景与使用场景
 
