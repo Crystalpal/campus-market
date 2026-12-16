@@ -1,5 +1,6 @@
 import { test, expect, fill, photo, data, block } from './fixture.js'
-test('错误定位、格式、大小、解码与零元无图', async ({ page: p }) => {
+
+test('错误定位、格式、大小、解码、多图与零元无图', async ({ page: p }) => {
   await p.goto('/publish')
   const submit = p.locator('button[type=submit]')
   await submit.click()
@@ -16,6 +17,23 @@ test('错误定位、格式、大小、解码与零元无图', async ({ page: p 
     const src = await photo(p, type)
     await expect(p.locator('.image-preview img')).toHaveAttribute('src', src)
   }
+
+  // 测试多图追加与缩略图列表
+  const extraSrc = await p.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width = c.height = 24
+    const ctx = c.getContext('2d')
+    ctx.fillStyle = 'orange'
+    ctx.fillRect(0, 0, 24, 24)
+    return c.toDataURL('image/png')
+  })
+  await p.locator('#product-image-extra').setInputFiles({
+    name: 'extra.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(extraSrc.split(',')[1], 'base64'),
+  })
+  await expect(p.locator('.thumb-card')).toHaveCount(2)
+
   await p.getByText('清除图片').click()
   const file = p.locator('#product-image')
   for (const [size, error] of [
@@ -27,8 +45,9 @@ test('错误定位、格式、大小、解码与零元无图', async ({ page: p 
   }
   await submit.click()
   await expect(p.locator('.product-price')).toHaveText('¥0.00')
-  await expect(p.locator('.product-image')).toHaveAttribute('src', /placeholder.svg/)
+  await expect(p.locator('.product-image')).toHaveAttribute('src', /placeholder\.svg/)
 })
+
 async function holdImages(p) {
   await p.evaluate(() => {
     window.probes = []
@@ -39,14 +58,17 @@ async function holdImages(p) {
     }
   })
 }
+
 async function late(p, index, event = 'onload') {
   await p.evaluate(([i, event]) => window.probes[i][event](), [index, event])
 }
+
 async function queue(p, index, color = 'red') {
   const result = await photo(p, 'png', color)
   await expect.poll(() => p.evaluate(() => window.probes.length)).toBe(index + 1)
   return result
 }
+
 test('连续换图、非法文件、清除、超时、卸载和切换商品', async ({ page: p }) => {
   await p.goto('/publish')
   await fill(p)
@@ -56,7 +78,7 @@ test('连续换图、非法文件、清除、超时、卸载和切换商品', as
   await queue(p, 0)
   await expect(submit).toBeDisabled()
   await p.locator('form').evaluate((f) => f.requestSubmit())
-  expect((await data(p)).length).toBe(6)
+  expect((await data(p)).length).toBe(30)
   const last = await queue(p, 1, 'blue')
   await late(p, 1)
   await late(p, 0)
@@ -87,13 +109,14 @@ test('连续换图、非法文件、清除、超时、卸载和切换商品', as
       .__vue_app__.config.globalProperties.$router.push('/publish?edit=product_001'),
   )
   await late(p, 5)
-  await expect(preview).toHaveAttribute('src', /book.svg/)
+  await expect(preview).toHaveAttribute('src', /p01-book[.]webp/)
   await queue(p, 6)
-  await p.locator('nav a[href="/mine"]').click()
+  await p.locator('.main-nav a[href="/mine"]').click()
   await late(p, 6)
-  await p.locator('nav a[href="/publish"]').click()
+  await p.locator('.header-publish').click()
   await expect(preview).toHaveCount(0)
 })
+
 test('处理中重试被拦截，恢复后只保存一件最新商品', async ({ page: p }) => {
   await block(p, 'campus-market-products')
   await p.goto('/publish')
@@ -111,6 +134,6 @@ test('处理中重试被拦截，恢复后只保存一件最新商品', async ({
   await retry.click()
   await expect(p.locator('h1')).toHaveText('重试成功')
   const products = await data(p)
-  expect(products.length).toBe(7)
+  expect(products.length).toBe(31)
   expect(products[0].title).toBe('重试成功')
 })
