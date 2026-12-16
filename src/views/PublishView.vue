@@ -1,21 +1,22 @@
 <script setup>
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useProductStore } from '@/stores/product.js'
-import { PRODUCT_CATEGORIES, PRODUCT_CONDITIONS } from '@/utils/product.js'
 import ProductImageInput from '@/components/ProductImageInput.vue'
-
-/* ---------------------------------------------------------------- 常量 */
+import { useProductStore } from '@/stores/product.js'
+import {
+  CAMPUS_ZONES,
+  PRODUCT_CATEGORIES,
+  PRODUCT_CONDITIONS,
+  inferCampusZone,
+} from '@/utils/product.js'
 
 const PRICE_PATTERN = /^\d+(\.\d{1,2})?$/
-
-/* ---------------------------------------------------------------- 基础 */
+const QUICK_SPOTS = ['图书馆门口', '第一食堂门口', '教学楼大厅', '南门停车区', '体育馆门口']
 
 const route = useRoute()
 const router = useRouter()
 const store = useProductStore()
 
-/** 分类 / 成色既可能是字符串数组，也可能是 { value, label } 对象数组，这里统一成 { value, label } */
 function normalizeOptions(source) {
   if (!Array.isArray(source)) return []
   return source
@@ -33,11 +34,8 @@ function normalizeOptions(source) {
 
 const categoryOptions = normalizeOptions(PRODUCT_CATEGORIES)
 const conditionOptions = normalizeOptions(PRODUCT_CONDITIONS)
-
 const defaultCategory = categoryOptions[0]?.value ?? ''
 const defaultCondition = conditionOptions[0]?.value ?? ''
-
-/* ---------------------------------------------------------------- 路由 */
 
 const editingId = computed(() => {
   const query = route.query.edit
@@ -46,12 +44,10 @@ const editingId = computed(() => {
 })
 
 const isEditMode = computed(() => editingId.value !== '')
-
 const editingProduct = computed(() =>
   isEditMode.value ? store.getProductById(editingId.value) : undefined,
 )
 
-/** 'missing' 商品不存在；'forbidden' 不是当前演示用户的商品（手册 07 节：仅界面约束，不是真实鉴权） */
 const unavailableReason = computed(() => {
   if (!isEditMode.value) return ''
   if (!editingProduct.value) return 'missing'
@@ -59,38 +55,38 @@ const unavailableReason = computed(() => {
   return ''
 })
 
-/* ---------------------------------------------------------------- 表单 */
-
 function emptyForm() {
   return {
     title: '',
     price: '',
+    originalPrice: '',
     category: defaultCategory,
     condition: defaultCondition,
     description: '',
+    usageDetail: '',
+    sellReason: '',
     image: '',
+    images: [],
     contact: '',
     pickupLocation: '',
+    campusZone: CAMPUS_ZONES[0],
+    negotiable: true,
   }
 }
 
 const imageProcessing = ref(false)
 const form = reactive(emptyForm())
 const fieldErrors = reactive({})
-/** 编辑模式下商品原有的分类 / 成色：可能是历史扩展值，不在当前枚举里也要允许原样保留 */
 const originalCategory = ref('')
 const originalCondition = ref('')
 
 const message = ref('')
-const messageLevel = ref('error') // error | warning | success
+const messageLevel = ref('error')
 const submitting = ref(false)
 const retrying = ref(false)
-/** 非空表示“数据已在内存里，但没能持久化”，此时不允许再次提交，只能重试保存 */
 const pendingSave = ref(null)
-
 const hasPendingSave = computed(() => Boolean(pendingSave.value))
 
-/** 编辑模式下，商品原来的分类若不是当前枚举值，就作为「保留原值」选项，不强迫用户为了改标题而重选 */
 const legacyCategory = computed(() => {
   if (!isEditMode.value || !originalCategory.value) return ''
   return categoryOptions.some((option) => option.value === originalCategory.value)
@@ -107,10 +103,8 @@ const legacyCondition = computed(() => {
 
 const submitLabel = computed(() => {
   if (submitting.value) return isEditMode.value ? '保存中…' : '发布中…'
-  return isEditMode.value ? '保存修改' : '发布商品'
+  return isEditMode.value ? '保存修改' : '立即发布'
 })
-
-/* ---------------------------------------------------------------- 提示 */
 
 function showMessage(text, level = 'error') {
   message.value = text
@@ -130,22 +124,32 @@ function clearAllFieldErrors() {
   Object.keys(fieldErrors).forEach((key) => delete fieldErrors[key])
 }
 
-/* ---------------------------------------------------------------- 回填 */
-
 function fillForm(product) {
   form.title = product.title ?? ''
   form.price = product.price === 0 || product.price ? String(product.price) : ''
+  form.originalPrice =
+    product.originalPrice != null && product.originalPrice !== ''
+      ? String(product.originalPrice)
+      : ''
   form.category = product.category ?? defaultCategory
   form.condition = product.condition ?? defaultCondition
   form.description = product.description ?? ''
+  form.usageDetail = product.usageDetail ?? ''
+  form.sellReason = product.sellReason ?? ''
   form.image = product.image ?? ''
+  form.images = Array.isArray(product.images)
+    ? [...product.images]
+    : product.image
+      ? [product.image]
+      : []
   form.contact = product.contact ?? ''
   form.pickupLocation = product.pickupLocation ?? ''
+  form.campusZone = product.campusZone || inferCampusZone(product.pickupLocation)
+  form.negotiable = Boolean(product.negotiable)
   originalCategory.value = product.category ?? ''
   originalCondition.value = product.condition ?? ''
 }
 
-/** 发布 / 编辑模式切换、编辑 id 变化时重建表单，避免残留上一次的数据 */
 function loadFromRoute() {
   clearFeedback()
   clearAllFieldErrors()
@@ -171,9 +175,11 @@ function loadFromRoute() {
 
 watch(editingId, loadFromRoute, { immediate: true })
 
-/* ---------------------------------------------------------------- 图片 */
-
-/* ---------------------------------------------------------------- 校验 */
+function applySpot(spot) {
+  form.pickupLocation = spot
+  form.campusZone = inferCampusZone(spot)
+  clearFieldError('pickupLocation')
+}
 
 function validate() {
   clearAllFieldErrors()
@@ -182,12 +188,16 @@ function validate() {
 
   const priceText = String(form.price ?? '').trim()
   if (!priceText) {
-    // 关键：空字符串不能因为 Number('') === 0 而当成免费通过
     fieldErrors.price = '请填写商品价格，免费商品请填 0'
   } else if (!PRICE_PATTERN.test(priceText)) {
     fieldErrors.price = '价格需为不小于 0 的数字，最多两位小数'
   } else if (!Number.isFinite(Number(priceText)) || Number(priceText) < 0) {
     fieldErrors.price = '价格需为不小于 0 的数字'
+  }
+
+  const origText = String(form.originalPrice ?? '').trim()
+  if (origText && (!PRICE_PATTERN.test(origText) || Number(origText) < 0)) {
+    fieldErrors.originalPrice = '原价需为不小于 0 的数字，可留空'
   }
 
   const categoryValid =
@@ -208,24 +218,28 @@ function validate() {
   return valid
 }
 
-/* ---------------------------------------------------------------- 提交 */
-
 function buildPayload() {
+  const orig = String(form.originalPrice ?? '').trim()
   return {
     title: String(form.title ?? '').trim(),
     price: String(form.price ?? '').trim(),
+    originalPrice: orig === '' ? null : Number(orig),
     category: form.category,
     condition: form.condition,
     description: String(form.description ?? '').trim(),
+    usageDetail: String(form.usageDetail ?? '').trim(),
+    sellReason: String(form.sellReason ?? '').trim(),
     image: form.image,
+    images: form.images.length ? [...form.images] : form.image ? [form.image] : [],
     contact: String(form.contact ?? '').trim(),
     pickupLocation: String(form.pickupLocation ?? '').trim(),
+    campusZone: form.campusZone || inferCampusZone(form.pickupLocation),
+    negotiable: Boolean(form.negotiable),
   }
 }
 
 async function handleSubmit() {
   if (submitting.value || hasPendingSave.value) return
-  // 按钮会被禁用，这里再拦一次，防止回车提交等方式绕过
   if (imageProcessing.value) {
     showMessage('图片还在处理中，请等预览出现后再提交', 'warning')
     return
@@ -279,12 +293,6 @@ async function handleSubmit() {
   }
 }
 
-/**
- * persistenceError 非空时的重试（手册 06 节 + D 的评审意见）：
- * 1) 先用当前表单内容 updateProduct 同一件商品，保证“重试保存的是最新输入”而不是第一次提交的数据；
- * 2) 再调 store.saveProducts() 重新持久化；
- * 3) 全程不调用 addProduct，绝不会重复建商品。
- */
 async function retryPersist() {
   if (!pendingSave.value || retrying.value) return
   if (imageProcessing.value) {
@@ -327,17 +335,17 @@ function handleCancel() {
 <template>
   <section class="publish">
     <header class="publish-head">
-      <h1 class="publish-title">{{ isEditMode ? '编辑商品信息' : '发布一件二手商品' }}</h1>
+      <p class="eyebrow">{{ isEditMode ? '更新闲置信息' : '校内发布' }}</p>
+      <h1 class="publish-title">{{ isEditMode ? '编辑商品信息' : '发布一件闲置好物' }}</h1>
       <p class="muted">
         {{
           isEditMode
-            ? '修改后点击「保存修改」，商品广场、详情和我的发布会同步更新。'
-            : '填写完整信息后发布；发布成功后可在商品广场和「我的发布」中查看。'
+            ? '保存后商品广场、详情页、收藏夹与我的发布将立即同步更新。'
+            : '填清成色、售价与校内自提地点，让同校同学更放心联系你。'
         }}
       </p>
     </header>
 
-    <!-- 编辑模式下商品不存在 / 不是本人的商品 -->
     <div v-if="isEditMode && unavailableReason" class="panel empty-state">
       <p class="empty-title">
         {{ unavailableReason === 'missing' ? '商品不存在或已失效' : '无法编辑这件商品' }}
@@ -355,185 +363,263 @@ function handleCancel() {
     </div>
 
     <form v-else class="panel publish-form" novalidate @submit.prevent="handleSubmit">
-      <div class="field">
-        <label class="field-label" for="product-title"
-          >商品标题 <span class="required">*</span></label
-        >
-        <input
-          id="product-title"
-          v-model="form.title"
-          required
-          :aria-invalid="Boolean(fieldErrors.title)"
-          :aria-describedby="fieldErrors.title ? 'error-title' : undefined"
-          class="control"
-          :class="{ 'is-invalid': fieldErrors.title }"
-          type="text"
-          autocomplete="off"
-          placeholder="例如：数据结构（C 语言版）第 3 版"
-          @input="clearFieldError('title')"
-        />
-        <p id="error-title" v-if="fieldErrors.title" class="field-error">{{ fieldErrors.title }}</p>
-      </div>
-
-      <div class="grid-2">
+      <div class="form-col-main">
         <div class="field">
-          <label class="field-label" for="product-price"
-            >价格（元） <span class="required">*</span></label
-          >
+          <label class="field-label" for="product-title">
+            商品标题 <span class="required">*</span>
+          </label>
           <input
-            id="product-price"
-            v-model="form.price"
+            id="product-title"
+            v-model="form.title"
             required
-            :aria-invalid="Boolean(fieldErrors.price)"
-            :aria-describedby="fieldErrors.price ? 'error-price' : undefined"
+            :aria-invalid="Boolean(fieldErrors.title)"
+            :aria-describedby="fieldErrors.title ? 'error-title' : undefined"
             class="control"
-            :class="{ 'is-invalid': fieldErrors.price }"
+            :class="{ 'is-invalid': fieldErrors.title }"
             type="text"
-            inputmode="decimal"
             autocomplete="off"
-            placeholder="例如：25，免费填 0"
-            @input="clearFieldError('price')"
+            placeholder="例如：数据结构（C 语言版）第 3 版，附笔记"
+            @input="clearFieldError('title')"
           />
-          <p id="error-price" v-if="fieldErrors.price" class="field-error">
-            {{ fieldErrors.price }}
+          <p v-if="fieldErrors.title" id="error-title" class="field-error">
+            {{ fieldErrors.title }}
           </p>
         </div>
 
-        <div class="field">
-          <label class="field-label" for="product-category"
-            >分类 <span class="required">*</span></label
-          >
-          <select
-            id="product-category"
-            v-model="form.category"
-            required
-            :aria-invalid="Boolean(fieldErrors.category)"
-            :aria-describedby="fieldErrors.category ? 'error-category' : undefined"
-            class="control"
-            :class="{ 'is-invalid': fieldErrors.category }"
-            @change="clearFieldError('category')"
-          >
-            <option v-for="option in categoryOptions" :key="option.value" :value="option.value">
-              {{ option.label }}
-            </option>
-            <option v-if="legacyCategory" :value="legacyCategory">
-              保留原分类：{{ legacyCategory }}
-            </option>
-          </select>
-          <p id="error-category" v-if="fieldErrors.category" class="field-error">
-            {{ fieldErrors.category }}
-          </p>
+        <div class="grid-2">
+          <div class="field">
+            <label class="field-label" for="product-price">
+              转让价（元） <span class="required">*</span>
+            </label>
+            <input
+              id="product-price"
+              v-model="form.price"
+              required
+              :aria-invalid="Boolean(fieldErrors.price)"
+              :aria-describedby="fieldErrors.price ? 'error-price' : undefined"
+              class="control"
+              :class="{ 'is-invalid': fieldErrors.price }"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              placeholder="例如：25，免费送填 0"
+              @input="clearFieldError('price')"
+            />
+            <p v-if="fieldErrors.price" id="error-price" class="field-error">
+              {{ fieldErrors.price }}
+            </p>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="product-original-price">入手原价（选填）</label>
+            <input
+              id="product-original-price"
+              v-model="form.originalPrice"
+              :aria-invalid="Boolean(fieldErrors.originalPrice)"
+              :aria-describedby="fieldErrors.originalPrice ? 'error-originalPrice' : undefined"
+              class="control"
+              :class="{ 'is-invalid': fieldErrors.originalPrice }"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              placeholder="例如：68，方便同学对比"
+              @input="clearFieldError('originalPrice')"
+            />
+            <p v-if="fieldErrors.originalPrice" id="error-originalPrice" class="field-error">
+              {{ fieldErrors.originalPrice }}
+            </p>
+          </div>
         </div>
-      </div>
 
-      <div class="field">
-        <label class="field-label" for="product-condition"
-          >成色 <span class="required">*</span></label
-        >
-        <select
-          id="product-condition"
-          v-model="form.condition"
-          required
-          :aria-invalid="Boolean(fieldErrors.condition)"
-          :aria-describedby="fieldErrors.condition ? 'error-condition' : undefined"
-          class="control"
-          :class="{ 'is-invalid': fieldErrors.condition }"
-          @change="clearFieldError('condition')"
-        >
-          <option v-for="option in conditionOptions" :key="option.value" :value="option.value">
-            {{ option.label }}
-          </option>
-          <option v-if="legacyCondition" :value="legacyCondition">
-            保留原成色：{{ legacyCondition }}
-          </option>
-        </select>
-        <p id="error-condition" v-if="fieldErrors.condition" class="field-error">
-          {{ fieldErrors.condition }}
-        </p>
-      </div>
+        <div class="grid-2">
+          <div class="field">
+            <label class="field-label" for="product-category">
+              商品分类 <span class="required">*</span>
+            </label>
+            <select
+              id="product-category"
+              v-model="form.category"
+              required
+              :aria-invalid="Boolean(fieldErrors.category)"
+              :aria-describedby="fieldErrors.category ? 'error-category' : undefined"
+              class="control"
+              :class="{ 'is-invalid': fieldErrors.category }"
+              @change="clearFieldError('category')"
+            >
+              <option v-for="option in categoryOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
+              <option v-if="legacyCategory" :value="legacyCategory">
+                保留原分类：{{ legacyCategory }}
+              </option>
+            </select>
+            <p v-if="fieldErrors.category" id="error-category" class="field-error">
+              {{ fieldErrors.category }}
+            </p>
+          </div>
 
-      <ProductImageInput
-        :key="editingId"
-        v-model="form.image"
-        v-model:processing="imageProcessing"
-      />
-      <div class="field">
-        <label class="field-label" for="product-description">
-          商品描述 <span class="required">*</span>
+          <div class="field">
+            <label class="field-label" for="product-condition">
+              商品成色 <span class="required">*</span>
+            </label>
+            <select
+              id="product-condition"
+              v-model="form.condition"
+              required
+              :aria-invalid="Boolean(fieldErrors.condition)"
+              :aria-describedby="fieldErrors.condition ? 'error-condition' : undefined"
+              class="control"
+              :class="{ 'is-invalid': fieldErrors.condition }"
+              @change="clearFieldError('condition')"
+            >
+              <option v-for="option in conditionOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
+              <option v-if="legacyCondition" :value="legacyCondition">
+                保留原成色：{{ legacyCondition }}
+              </option>
+            </select>
+            <p v-if="fieldErrors.condition" id="error-condition" class="field-error">
+              {{ fieldErrors.condition }}
+            </p>
+          </div>
+        </div>
+
+        <label class="negotiable-row">
+          <input v-model="form.negotiable" type="checkbox" />
+          <span>接受同校小刀议价（将在卡片与详情页标注「可小刀」）</span>
         </label>
-        <textarea
-          id="product-description"
-          v-model="form.description"
-          required
-          :aria-invalid="Boolean(fieldErrors.description)"
-          :aria-describedby="fieldErrors.description ? 'error-description' : undefined"
-          class="control"
-          :class="{ 'is-invalid': fieldErrors.description }"
-          rows="5"
-          placeholder="写清版本、使用情况、有无笔记或破损等"
-          @input="clearFieldError('description')"
-        ></textarea>
-        <p id="error-description" v-if="fieldErrors.description" class="field-error">
-          {{ fieldErrors.description }}
-        </p>
-      </div>
 
-      <div class="grid-2">
         <div class="field">
-          <label class="field-label" for="product-contact">
-            联系方式 <span class="required">*</span>
+          <label class="field-label" for="product-description">
+            商品描述 <span class="required">*</span>
           </label>
-          <input
-            id="product-contact"
-            v-model="form.contact"
+          <textarea
+            id="product-description"
+            v-model="form.description"
             required
-            :aria-invalid="Boolean(fieldErrors.contact)"
-            :aria-describedby="fieldErrors.contact ? 'error-contact' : undefined"
+            :aria-invalid="Boolean(fieldErrors.description)"
+            :aria-describedby="fieldErrors.description ? 'error-description' : undefined"
             class="control"
-            :class="{ 'is-invalid': fieldErrors.contact }"
-            type="text"
-            autocomplete="off"
-            placeholder="演示用虚构联系方式，例如 微信 demo_001"
-            @input="clearFieldError('contact')"
-          />
-          <p id="error-contact" v-if="fieldErrors.contact" class="field-error">
-            {{ fieldErrors.contact }}
+            :class="{ 'is-invalid': fieldErrors.description }"
+            rows="4"
+            placeholder="写清版次型号、功能是否完好、配件是否齐全、有无划痕或笔记等"
+            @input="clearFieldError('description')"
+          ></textarea>
+          <p v-if="fieldErrors.description" id="error-description" class="field-error">
+            {{ fieldErrors.description }}
           </p>
         </div>
 
-        <div class="field">
-          <label class="field-label" for="product-location">
-            交易地点 <span class="required">*</span>
-          </label>
-          <input
-            id="product-location"
-            v-model="form.pickupLocation"
-            required
-            :aria-invalid="Boolean(fieldErrors.pickupLocation)"
-            :aria-describedby="fieldErrors.pickupLocation ? 'error-pickupLocation' : undefined"
-            class="control"
-            :class="{ 'is-invalid': fieldErrors.pickupLocation }"
-            type="text"
-            autocomplete="off"
-            placeholder="例如：图书馆东门"
-            @input="clearFieldError('pickupLocation')"
-          />
-          <p id="error-pickupLocation" v-if="fieldErrors.pickupLocation" class="field-error">
-            {{ fieldErrors.pickupLocation }}
-          </p>
+        <div class="grid-2">
+          <div class="field">
+            <label class="field-label" for="product-usage">使用情况简述（选填）</label>
+            <input
+              id="product-usage"
+              v-model="form.usageDetail"
+              class="control"
+              type="text"
+              placeholder="例如：用了一学期，干净无破损"
+            />
+          </div>
+          <div class="field">
+            <label class="field-label" for="product-reason">出售原因（选填）</label>
+            <input
+              id="product-reason"
+              v-model="form.sellReason"
+              class="control"
+              type="text"
+              placeholder="例如：课程结课 / 毕业带不走"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div class="form-col-side">
+        <ProductImageInput
+          :key="editingId"
+          v-model="form.image"
+          v-model:images="form.images"
+          v-model:processing="imageProcessing"
+        />
+
+        <div class="trade-box">
+          <h2 class="sub-heading">校内面交信息</h2>
+
+          <div class="field">
+            <label class="field-label" for="product-zone">所在片区</label>
+            <select id="product-zone" v-model="form.campusZone" class="control">
+              <option v-for="z in CAMPUS_ZONES" :key="z" :value="z">{{ z }}</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="product-location">
+              具体交易地点 <span class="required">*</span>
+            </label>
+            <input
+              id="product-location"
+              v-model="form.pickupLocation"
+              required
+              :aria-invalid="Boolean(fieldErrors.pickupLocation)"
+              :aria-describedby="fieldErrors.pickupLocation ? 'error-pickupLocation' : undefined"
+              class="control"
+              :class="{ 'is-invalid': fieldErrors.pickupLocation }"
+              type="text"
+              autocomplete="off"
+              placeholder="例如：图书馆东门 / 第一食堂门口"
+              @input="clearFieldError('pickupLocation')"
+            />
+            <div class="spot-chips">
+              <button
+                v-for="spot in QUICK_SPOTS"
+                :key="spot"
+                type="button"
+                class="spot-chip"
+                @click="applySpot(spot)"
+              >
+                {{ spot }}
+              </button>
+            </div>
+            <p v-if="fieldErrors.pickupLocation" id="error-pickupLocation" class="field-error">
+              {{ fieldErrors.pickupLocation }}
+            </p>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="product-contact">
+              演示联系方式 <span class="required">*</span>
+            </label>
+            <input
+              id="product-contact"
+              v-model="form.contact"
+              required
+              :aria-invalid="Boolean(fieldErrors.contact)"
+              :aria-describedby="fieldErrors.contact ? 'error-contact' : undefined"
+              class="control"
+              :class="{ 'is-invalid': fieldErrors.contact }"
+              type="text"
+              autocomplete="off"
+              placeholder="请填写虚构演示联系方式，如 demo_wx_001"
+              @input="clearFieldError('contact')"
+            />
+            <p v-if="fieldErrors.contact" id="error-contact" class="field-error">
+              {{ fieldErrors.contact }}
+            </p>
+          </div>
         </div>
       </div>
 
       <p
         v-if="message && !hasPendingSave"
-        class="feedback"
+        class="feedback form-full"
         :class="'feedback-' + messageLevel"
         role="status"
       >
         {{ message }}
       </p>
 
-      <div v-if="hasPendingSave" class="pending">
+      <div v-if="hasPendingSave" class="pending form-full">
         <p class="feedback feedback-warning" role="alert">{{ message }}</p>
         <p class="muted hint">
           可以继续修改表单；点「重试保存」只会更新这一件商品并重试写入，不会重复创建。
@@ -551,7 +637,7 @@ function handleCancel() {
         </div>
       </div>
 
-      <div v-else class="form-actions">
+      <div v-else class="form-actions form-full">
         <button
           class="button button-primary"
           type="submit"
@@ -568,33 +654,47 @@ function handleCancel() {
 <style scoped>
 .publish {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   width: 100%;
   min-width: 0;
 }
 
 .publish-head {
   display: grid;
-  gap: 6px;
+  gap: 4px;
+}
+
+.publish-head p:last-child {
+  margin: 0;
 }
 
 .publish-title {
   margin: 0;
-  font-size: clamp(1.8rem, 4vw, 2.5rem);
-  line-height: 1.3;
-  color: #17332d;
 }
 
 .publish-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
+  gap: 24px 32px;
+  align-items: start;
+  min-width: 0;
+}
+
+.form-col-main,
+.form-col-side {
   display: grid;
   gap: 16px;
   min-width: 0;
 }
 
+.form-full {
+  grid-column: 1 / -1;
+}
+
 .grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 14px;
   min-width: 0;
 }
 
@@ -605,36 +705,37 @@ function handleCancel() {
 }
 
 .field-label {
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
-  color: #24303c;
+  color: var(--ink-primary);
 }
 
 .required {
-  color: #d14343;
+  color: var(--tone-danger);
 }
 
 .control {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: 9px 11px;
-  border: 1px solid #81958e;
-  border-radius: 6px;
-  background: #fff;
-  color: #1d2733;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
   font: inherit;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 .control:focus {
   border-color: var(--color-primary);
-  outline: 2px solid rgba(31, 61, 90, 0.16);
+  outline: 2px solid rgba(201, 70, 36, 0.14);
   outline-offset: 1px;
 }
 
 .control.is-invalid {
-  border-color: #d14343;
+  border-color: var(--tone-danger);
 }
 
 textarea.control {
@@ -642,37 +743,88 @@ textarea.control {
   resize: vertical;
 }
 
+.negotiable-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  font-size: 0.875rem;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.negotiable-row input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.trade-box {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+}
+
+.sub-heading {
+  margin: 0;
+  font-size: 0.96rem;
+}
+
+.spot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.spot-chip {
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 0.76rem;
+}
+
+.spot-chip:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
 .field-error {
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: #c0392b;
+  font-size: 0.8rem;
+  color: var(--tone-danger);
 }
 
 .feedback {
   margin: 0;
-  padding: 9px 12px;
-  border-radius: 6px;
-  font-size: 13px;
-  line-height: 1.5;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.88rem;
 }
 
 .feedback-error {
-  color: #a02730;
-  background: #fdecec;
-  border: 1px solid #f3c7c7;
+  color: var(--tone-danger);
+  background: var(--tone-danger-soft);
+  border: 1px solid #f0c2c6;
 }
 
 .feedback-warning {
-  color: #8a5a00;
-  background: #fff7e6;
-  border: 1px solid #f0d9a8;
+  color: var(--tone-ochre);
+  background: var(--tone-ochre-soft);
+  border: 1px solid #ecd6b2;
 }
 
 .feedback-success {
-  color: #1c6b3f;
-  background: #eaf7ef;
-  border: 1px solid #bfe3cd;
+  color: var(--tone-pine);
+  background: var(--tone-pine-soft);
+  border: 1px solid #c2dfd4;
 }
 
 .pending {
@@ -685,46 +837,31 @@ textarea.control {
   gap: 10px;
   flex-wrap: wrap;
   align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .empty-title {
   margin: 0 0 4px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--color-primary);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--ink-primary);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 900px) {
+  .publish-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+}
+
+@media (max-width: 600px) {
   .grid-2 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .form-actions .button {
     flex: 1 1 auto;
-  }
-}
-@media (min-width: 950px) {
-  .publish-form {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    column-gap: 32px;
-    align-items: start;
-  }
-  .publish-form > :nth-child(4) {
-    grid-column: 2;
-    grid-row: 1/3;
-  }
-  .publish-form > :nth-child(5) {
-    grid-column: 2;
-    grid-row: 3/5;
-  }
-  .publish-form > :nth-child(6) {
-    grid-column: 1;
-    grid-row: 4;
-  }
-  .feedback,
-  .pending,
-  .form-actions {
-    grid-column: 1/-1;
   }
 }
 </style>

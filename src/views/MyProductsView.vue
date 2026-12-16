@@ -1,71 +1,132 @@
 <script setup>
-import { computed, ref, nextTick } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import AppIcon from '@/components/AppIcon.vue'
 import MyProductItem from '@/components/MyProductItem.vue'
-import { useProductStore } from '../stores/product.js'
+import { useProductStore } from '@/stores/product.js'
+import { resetAllDemoData } from '@/utils/resetDemo.js'
 
 const store = useProductStore()
 const selectedStatus = ref('all')
-const pendingId = ref('')
+const pendingAction = ref({ id: '', action: '' })
 const message = ref('')
+const confirmingReset = ref(false)
+
 const mine = computed(() =>
   [...store.getProductsByOwner(store.currentUserId)].sort(
     (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
   ),
 )
+
 const availableCount = computed(
   () => mine.value.filter((item) => item.status === 'available').length,
 )
-const soldCount = computed(() => mine.value.length - availableCount.value)
+const reservedCount = computed(() => mine.value.filter((item) => item.status === 'reserved').length)
+const soldCount = computed(() => mine.value.filter((item) => item.status === 'sold').length)
+
 const filters = computed(() => [
   { value: 'all', label: '全部', count: mine.value.length },
   { value: 'available', label: '在售', count: availableCount.value },
+  { value: 'reserved', label: '已预留', count: reservedCount.value },
   { value: 'sold', label: '已售', count: soldCount.value },
 ])
+
 const visibleProducts = computed(() =>
   mine.value.filter(
     (item) => selectedStatus.value === 'all' || item.status === selectedStatus.value,
   ),
 )
+
 function selectStatus(status) {
   selectedStatus.value = status
-  pendingId.value = ''
+  pendingAction.value = { id: '', action: '' }
 }
-function confirmSold(product) {
-  const relist = product.status === 'sold'
-  const action = relist ? '重新上架' : '标记为已售'
-  if (relist) store.relistProduct(product.id)
-  else store.markAsSold(product.id)
-  if (selectedStatus.value !== 'all')
+
+function requestAction(productId, action) {
+  pendingAction.value = { id: productId, action }
+}
+
+function cancelAction() {
+  pendingAction.value = { id: '', action: '' }
+}
+
+function confirmAction(product) {
+  const act = pendingAction.value.action
+  let verb = '标记为已售'
+  if (act === 'relist') {
+    verb = '重新上架'
+    store.relistProduct(product.id)
+  } else if (act === 'reserve') {
+    verb = '标记为已预留'
+    store.reserveProduct(product.id)
+  } else if (act === 'cancel-reserve') {
+    verb = '取消预留并恢复在售'
+    store.cancelReserve(product.id)
+  } else {
+    store.markAsSold(product.id)
+  }
+
+  if (selectedStatus.value !== 'all') {
     nextTick(() => document.querySelector('.filter-button.selected')?.focus())
-  pendingId.value = ''
+  }
+  pendingAction.value = { id: '', action: '' }
   message.value = store.persistenceError
-    ? `“${product.title}”已在当前页面${action}，但尚未保存到浏览器。`
-    : `“${product.title}”已${action}。`
+    ? `“${product.title}”已在当前页面${verb}，但尚未保存到浏览器。`
+    : `“${product.title}”已${verb}。`
+}
+
+function handleUpgradePreserve() {
+  const added = store.upgradeCatalogPreserveMine()
+  message.value = added
+    ? `已补充 ${added} 件 V3 演示集市商品，你原有的发布与编辑全部保留。`
+    : '当前集市数据已是完整 V3 版本。'
+}
+
+function handleResetDemo() {
+  const restored = resetAllDemoData()
+  confirmingReset.value = false
+  selectedStatus.value = 'all'
+  pendingAction.value = { id: '', action: '' }
+  message.value = restored
+    ? '已恢复 30 件演示商品，并重置收藏、消息和浏览历史。'
+    : '无法恢复，原数据已保留。请检查浏览器存储后重试。'
 }
 </script>
 
 <template>
-  <div class="page-heading mine-heading">
+  <header class="page-heading mine-heading">
     <div>
-      <p class="eyebrow">闲置管理</p>
+      <p class="eyebrow">闲置管理 · {{ store.currentUserProfile.name }}</p>
       <h1>我的发布</h1>
-      <p class="muted">管理你的校园闲置，让每一件好物都有下一个故事。</p>
+      <p class="muted">管理在售、约面交预留和已售商品，状态变更会同步到广场、收藏与消息。</p>
     </div>
-    <RouterLink class="button button-primary" to="/publish">发布一件闲置</RouterLink>
-  </div>
+    <RouterLink class="button button-primary" to="/publish">
+      <AppIcon name="plus" :size="16" />
+      发布一件闲置
+    </RouterLink>
+  </header>
+
   <div class="mine-summary" aria-label="发布统计">
     <div>
-      <span>共发布</span><strong>{{ mine.length }}<small>件</small></strong>
+      <span>共发布</span>
+      <strong>{{ mine.length }}<small>件</small></strong>
     </div>
     <div>
-      <span>在售</span><strong>{{ availableCount }}<small>件</small></strong>
+      <span>在售中</span>
+      <strong class="tone-pine">{{ availableCount }}<small>件</small></strong>
     </div>
     <div>
-      <span>已售</span><strong>{{ soldCount }}<small>件</small></strong>
+      <span>约面交预留</span>
+      <strong class="tone-ochre">{{ reservedCount }}<small>件</small></strong>
+    </div>
+    <div>
+      <span>已售出</span>
+      <strong class="tone-muted">{{ soldCount }}<small>件</small></strong>
     </div>
   </div>
+
   <p class="mine-message" role="status" aria-live="polite">{{ message }}</p>
+
   <section class="panel mine-panel" aria-label="我的商品">
     <div class="mine-toolbar" aria-label="按商品状态筛选">
       <button
@@ -80,24 +141,26 @@ function confirmSold(product) {
         {{ filter.label }} <span>{{ filter.count }}</span>
       </button>
     </div>
+
     <ul v-if="visibleProducts.length" class="mine-list">
       <MyProductItem
         v-for="product in visibleProducts"
         :key="product.id"
         :product="product"
-        :confirming="pendingId === product.id"
-        @request-sold="pendingId = product.id"
-        @confirm-sold="confirmSold(product)"
-        @cancel-sold="pendingId = ''"
+        :confirm-action="pendingAction.id === product.id ? pendingAction.action : ''"
+        @request-action="(act) => requestAction(product.id, act)"
+        @confirm-action="confirmAction(product)"
+        @cancel-action="cancelAction"
       />
     </ul>
+
     <div v-else class="empty-state">
-      <h2>{{ mine.length ? '这个分类还没有商品' : '还没有发布过闲置' }}</h2>
+      <h2>{{ mine.length ? '这个状态下暂无商品' : '还没有发布过闲置' }}</h2>
       <p>
         {{
           mine.length
-            ? '试试查看其他状态的商品。'
-            : '整理一下书架和宿舍，把用不上的好物分享给同学。'
+            ? '切换其他状态标签查看你的商品。'
+            : '整理一下书架和宿舍，把用不上的好物转给需要的同学。'
         }}
       </p>
       <button v-if="mine.length" class="button" type="button" @click="selectStatus('all')">
@@ -106,128 +169,222 @@ function confirmSold(product) {
       <RouterLink v-else class="button button-primary" to="/publish">发布第一件闲置</RouterLink>
     </div>
   </section>
+
+  <!-- 本地演示数据版本与恢复管理 -->
+  <section class="panel data-utility" aria-label="演示数据管理">
+    <div class="utility-copy">
+      <h2>本地演示数据与版本兼容</h2>
+      <p class="muted">
+        当前数据版本：<strong>{{ store.dataVersion }}</strong> · 广场共有
+        <strong>{{ store.products.length }}</strong> 件商品，仅保存在当前浏览器 localStorage。
+      </p>
+    </div>
+    <div class="utility-actions">
+      <button type="button" class="button button-small" @click="handleUpgradePreserve">
+        补充 V3 演示商品（保留我的修改）
+      </button>
+      <button
+        v-if="!confirmingReset"
+        type="button"
+        class="button button-small button-subtle"
+        @click="confirmingReset = true"
+      >
+        恢复默认演示数据
+      </button>
+      <template v-else>
+        <p>恢复将覆盖本地商品，并重置收藏、消息和浏览历史。</p>
+        <button type="button" class="button button-small button-primary" @click="handleResetDemo">
+          确认恢复 30 件默认数据
+        </button>
+        <button type="button" class="button button-small" @click="confirmingReset = false">
+          取消
+        </button>
+      </template>
+    </div>
+  </section>
 </template>
 
 <style scoped>
 .mine-heading {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 24px;
+  align-items: flex-end;
+  gap: 16px;
 }
-.mine-heading p:last-child {
-  margin-bottom: 0;
-}
+
 .mine-summary {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  background: #fff;
-  padding: 24px 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  padding: 18px 0;
+  box-shadow: var(--shadow-card);
 }
+
 .mine-summary > div {
-  padding-inline: 28px;
-  border-right: 1px solid var(--color-border);
+  padding-inline: 24px;
+  border-right: 1px solid var(--border-subtle);
 }
+
 .mine-summary > div:last-child {
   border-right: 0;
 }
+
 .mine-summary span {
-  color: var(--color-muted);
-  font-size: 0.875rem;
+  color: var(--ink-secondary);
+  font-size: 0.82rem;
+  font-weight: 500;
 }
+
 .mine-summary strong {
   display: block;
-  font-size: 2rem;
-  font-weight: 650;
-  line-height: 1.5;
+  margin-top: 4px;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
 }
+
 .mine-summary small {
-  margin-left: 8px;
-  color: var(--color-muted);
+  margin-left: 5px;
+  color: var(--ink-tertiary);
   font-weight: 400;
-  font-size: 0.875rem;
+  font-size: 0.82rem;
 }
+
+.tone-pine {
+  color: var(--tone-pine);
+}
+
+.tone-ochre {
+  color: var(--tone-ochre);
+}
+
+.tone-muted {
+  color: var(--ink-secondary);
+}
+
 .mine-message {
-  margin: 8px 0;
-  color: var(--color-primary);
-  min-height: 26px;
+  margin: 10px 0;
+  color: var(--tone-pine);
+  font-weight: 600;
+  font-size: 0.9rem;
 }
+
+.mine-message:empty {
+  margin: 12px 0 0;
+  min-height: 0;
+}
+
 .mine-panel {
   padding: 0;
   overflow: hidden;
+  margin-bottom: 18px;
 }
+
 .mine-toolbar {
   display: flex;
-  gap: 8px;
-  padding: 18px 24px;
-  border-bottom: 1px solid var(--color-border);
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: #fbf9f5;
 }
+
 .filter-button {
-  border: 0;
-  border-radius: 8px;
-  padding: 10px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  min-height: 38px;
+  padding: 6px 14px;
   background: transparent;
-  color: var(--color-muted);
+  color: var(--ink-secondary);
+  font-size: 0.88rem;
+  font-weight: 500;
 }
+
+.filter-button:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
 .filter-button.selected {
-  background: #e8f3ec;
-  color: var(--color-primary);
-  font-weight: 650;
+  background: var(--ink-primary);
+  color: #fff;
+  font-weight: 600;
 }
+
 .filter-button span {
-  margin-left: 6px;
-  font-size: 0.875rem;
+  margin-left: 5px;
+  font-size: 0.78rem;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
 }
+
 .mine-list {
   list-style: none;
   padding: 0;
   margin: 0;
 }
-@media (max-width: 600px) {
+
+.data-utility {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 16px 20px;
+  background: #fbf9f5;
+}
+
+.utility-copy h2 {
+  margin: 0 0 3px;
+  font-size: 0.96rem;
+}
+
+.utility-copy p {
+  margin: 0;
+  font-size: 0.83rem;
+}
+
+.utility-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
   .mine-heading {
-    align-items: flex-start;
     flex-direction: column;
+    align-items: flex-start;
   }
+
   .mine-summary {
-    padding-block: 18px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 14px;
+    padding: 14px 0;
   }
+
+  .mine-summary > div:nth-child(2) {
+    border-right: 0;
+  }
+
   .mine-summary > div {
-    padding-inline: 12px;
+    padding-inline: 16px;
   }
+
   .mine-summary strong {
-    font-size: 1.65rem;
+    font-size: 1.45rem;
   }
+
   .mine-toolbar {
-    padding: 12px;
+    padding: 10px 12px;
     gap: 4px;
   }
+
   .filter-button {
-    flex: 1;
-    padding-inline: 8px;
-  }
-}
-.mine-message:empty {
-  min-height: 0;
-}
-.mine-summary {
-  background: linear-gradient(105deg, #e4f3e9, #f7fbef);
-  color: #174b39;
-}
-@media (max-width: 600px) {
-  .mine-heading {
-    gap: 8px;
-  }
-  .mine-heading .muted,
-  .mine-heading .eyebrow {
-    display: none;
-  }
-  .mine-summary {
-    padding-block: 10px;
-  }
-  .mine-summary strong {
-    font-size: 22px;
+    padding: 6px 10px;
+    font-size: 0.82rem;
   }
 }
 </style>
