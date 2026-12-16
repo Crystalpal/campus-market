@@ -256,7 +256,7 @@ function resetFilters() {
     <p>把宿舍书架上闲置的好物拍照挂上来，让同校同学继续用起来吧。</p>
     <div class="empty-actions">
       <RouterLink class="button button-primary" to="/publish">发布第一件闲置</RouterLink>
-      <button class="button" type="button" @click="store.resetDemoData()">载入演示商品</button>
+      <RouterLink class="button" to="/mine">管理演示数据</RouterLink>
     </div>
   </div>
 </template>

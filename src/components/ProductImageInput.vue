@@ -58,6 +58,63 @@ function cancelImageTask() {
   imageProcessing.value = false
 }
 
+function readBatchFile(file) {
+  return new Promise((resolve, reject) => {
+    if (
+      file.type
+        ? !ACCEPTED_TYPES.includes(file.type)
+        : !ACCEPTED_EXTENSIONS.includes(fileExtension(file.name))
+    ) {
+      reject(new Error('仅支持 JPEG、PNG、WebP 格式的图片'))
+      return
+    }
+    if (file.size > MAX_IMAGE_SIZE) {
+      reject(new Error('图片超过单张 500KB 限制，请压缩后重新选择'))
+      return
+    }
+    const timer = setTimeout(() => reject(new Error('图片处理超时，请重新选择')), 10000)
+    const fail = () => {
+      clearTimeout(timer)
+      reject(new Error('图片无法读取或解码，请重新选择'))
+    }
+    const reader = new FileReader()
+    reader.onerror = fail
+    reader.onload = () => {
+      if (typeof reader.result !== 'string' || !reader.result.startsWith('data:')) return fail()
+      const result = reader.result
+      const probe = new Image()
+      probe.onerror = fail
+      probe.onload = () => {
+        clearTimeout(timer)
+        resolve(result)
+      }
+      probe.src = result
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
+async function readBatch(files, mode) {
+  const token = beginImageTask()
+  imageError.value = ''
+  try {
+    const existing = mode === 'append' ? galleryList.value : []
+    if (existing.length + files.length > MAX_PHOTOS)
+      throw new Error(`最多上传 ${MAX_PHOTOS} 张实拍图`)
+    const next = [...existing]
+    for (const file of files) {
+      const src = await readBatchFile(file)
+      if (token !== imageReadToken) return
+      if (!next.includes(src)) next.push(src)
+    }
+    if (!finishImageTask(token)) return
+    image.value = next[0] || ''
+    images.value = next
+  } catch (error) {
+    if (finishImageTask(token)) imageError.value = error.message
+  }
+}
+
 function readAndVerifyFile(file, mode) {
   imageError.value = ''
   const token = beginImageTask()
@@ -99,20 +156,22 @@ function readAndVerifyFile(file, mode) {
 
 function onCoverChange(event) {
   const input = event.target
-  const file = input.files?.[0]
+  const files = [...(input.files || [])]
   input.value = ''
-  readAndVerifyFile(file, 'cover')
+  if (files.length > 1) readBatch(files, 'cover')
+  else readAndVerifyFile(files[0], 'cover')
 }
 
 function onExtraChange(event) {
   const input = event.target
-  const file = input.files?.[0]
+  const files = [...(input.files || [])]
   input.value = ''
   if (galleryList.value.length >= MAX_PHOTOS) {
     imageError.value = `最多上传 ${MAX_PHOTOS} 张实拍图`
     return
   }
-  readAndVerifyFile(file, 'append')
+  if (files.length > 1) readBatch(files, 'append')
+  else readAndVerifyFile(files[0], 'append')
 }
 
 function verifyImage(dataUrl, token, mode) {
@@ -146,12 +205,14 @@ function verifyImage(dataUrl, token, mode) {
 }
 
 function setAsCover(src) {
+  cancelImageTask()
   const rest = galleryList.value.filter((s) => s !== src)
   image.value = src
   images.value = [src, ...rest]
 }
 
 function removePhoto(index) {
+  cancelImageTask()
   const next = galleryList.value.filter((_, i) => i !== index)
   images.value = next
   image.value = next[0] || ''
@@ -196,6 +257,7 @@ onBeforeUnmount(() => {
           ref="imageInput"
           class="file-input"
           type="file"
+          multiple
           accept="image/jpeg,image/png,image/webp"
           @change="onCoverChange"
         />
@@ -204,6 +266,7 @@ onBeforeUnmount(() => {
           ref="extraInput"
           class="file-input"
           type="file"
+          multiple
           accept="image/jpeg,image/png,image/webp"
           @change="onExtraChange"
         />

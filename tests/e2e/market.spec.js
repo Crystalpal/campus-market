@@ -332,6 +332,16 @@ test('站内咨询、约面交与刷新持久化', async ({ page: p }) => {
   await expect(p.locator('.meetup-bubble')).toContainText('西区教学楼一楼大厅')
 })
 
+test('切换咨询会话时草稿按商品隔离', async ({ page: p }) => {
+  await p.goto('/messages?thread=thread_product_004')
+  const input = p.getByLabel('咨询消息输入框')
+  await input.fill('想看看键盘')
+  await p.locator('.thread-item').nth(1).click()
+  await expect(input).toHaveValue('')
+  await p.locator('.thread-item').filter({ hasText: '机械键盘' }).click()
+  await expect(input).toHaveValue('想看看键盘')
+})
+
 test('旧版 localStorage 六件数据无损迁移与一键补充 V3 集市', async ({ page: p }) => {
   await p.addInitScript(() => {
     if (sessionStorage.getItem('legacy-v2-seeded')) return
@@ -364,4 +374,30 @@ test('旧版 localStorage 六件数据无损迁移与一键补充 V3 集市', as
   await p.getByRole('button', { name: '补充新版演示商品' }).click()
   await expect(p.locator('.square-card')).toHaveCount(30)
   await expect(p.locator('.square-card').filter({ hasText: '老用户改过的教材' })).toHaveCount(1)
+})
+
+test('恢复演示数据需要确认并同步清理关联记录', async ({ page: p }) => {
+  await p.goto('/publish')
+  await fill(p)
+  await p.locator('button[type=submit]').click()
+  await expect(p.locator('h1')).toHaveText('校园台灯')
+  await p.locator('.detail-hero .favorite').click()
+  await p.locator('.main-nav a[href="/mine"]').click()
+  await p.getByRole('button', { name: '恢复默认演示数据' }).click()
+  await p.getByRole('button', { name: '取消', exact: true }).click()
+  expect(await data(p)).toHaveLength(31)
+  await p.getByRole('button', { name: '恢复默认演示数据' }).click()
+  await p.getByRole('button', { name: '确认恢复 30 件默认数据' }).click()
+  await expect(p.getByRole('status').filter({ hasText: '已恢复 30 件' })).toBeVisible()
+  await p.reload()
+  expect(await data(p)).toHaveLength(30)
+  expect(
+    await p.evaluate(() => JSON.parse(localStorage.getItem('campus-market-favorites'))),
+  ).toEqual([])
+  expect(await p.evaluate(() => JSON.parse(localStorage.getItem('campus-market-history')))).toEqual(
+    {
+      viewedIds: [],
+      searches: [],
+    },
+  )
 })

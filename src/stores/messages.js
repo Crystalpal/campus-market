@@ -19,7 +19,7 @@ function makeMsgId() {
   return `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
 }
 
-function buildSeedThreads() {
+export function buildSeedThreads() {
   return [
     {
       id: 'thread_product_004',
@@ -185,6 +185,9 @@ export const useMessagesStore = defineStore('messages', () => {
   function openOrCreateThread(product) {
     if (!product || !product.id) return null
     let thread = getThreadByProductId(product.id)
+    const current = productStore.getProductById(product.id)
+    if (!current || current.ownerId === CURRENT_USER_ID || (current.status === 'sold' && !thread))
+      return null
     if (!thread) {
       const now = new Date().toISOString()
       const isOwn = product.ownerId === CURRENT_USER_ID
@@ -217,11 +220,12 @@ export const useMessagesStore = defineStore('messages', () => {
 
   function sendMessage(threadId, rawText) {
     const text = String(rawText || '').trim()
-    if (!text) return false
+    if (!text || text.length > 1000) return false
     const thread = getThreadById(threadId)
     if (!thread) return false
 
     const product = productStore.getProductById(thread.productId)
+    if (!product || product.status === 'sold') return false
     const now = new Date().toISOString()
     thread.messages.push({
       id: makeMsgId(),
@@ -253,9 +257,11 @@ export const useMessagesStore = defineStore('messages', () => {
     if (!thread) return false
     const cleanLocation = String(location || '').trim()
     const cleanTime = String(timeSlot || '').trim()
-    if (!cleanLocation || !cleanTime) return false
+    if (!cleanLocation || cleanLocation.length > 100 || !MEETUP_TIME_SLOTS.includes(cleanTime))
+      return false
 
     const product = productStore.getProductById(thread.productId)
+    if (!product || product.status !== 'available') return false
     const meetup = {
       location: cleanLocation,
       timeSlot: cleanTime,

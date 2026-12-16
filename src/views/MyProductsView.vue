@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import MyProductItem from '@/components/MyProductItem.vue'
 import { useProductStore } from '@/stores/product.js'
+import { resetAllDemoData } from '@/utils/resetDemo.js'
 
 const store = useProductStore()
 const selectedStatus = ref('all')
@@ -82,11 +83,13 @@ function handleUpgradePreserve() {
 }
 
 function handleResetDemo() {
-  store.resetDemoData()
+  const restored = resetAllDemoData()
   confirmingReset.value = false
   selectedStatus.value = 'all'
   pendingAction.value = { id: '', action: '' }
-  message.value = '已恢复完整 V3 演示集市数据（30 件校园演示商品）。'
+  message.value = restored
+    ? '已恢复 30 件演示商品，并重置收藏、消息和浏览历史。'
+    : '无法恢复，原数据已保留。请检查浏览器存储后重试。'
 }
 </script>
 
@@ -189,6 +192,7 @@ function handleResetDemo() {
         恢复默认演示数据
       </button>
       <template v-else>
+        <p>恢复将覆盖本地商品，并重置收藏、消息和浏览历史。</p>
         <button type="button" class="button button-small button-primary" @click="handleResetDemo">
           确认恢复 30 件默认数据
         </button>

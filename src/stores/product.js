@@ -2,9 +2,11 @@ import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { CURRENT_USER_ID, CURRENT_USER_PROFILE, mockProducts } from '../data/mockProducts.js'
 import { PRODUCT_STATUSES, validateProductInput } from '../utils/product.js'
+import { writeStorageEntries } from '../utils/storage.js'
 
 export const STORAGE_KEY = 'campus-market-products'
 export const DATA_VERSION_KEY = 'campus-market-data-version'
+export const RECOVERY_KEY = 'campus-market-products-recovery'
 export const CURRENT_DATA_VERSION = 'v3'
 
 const editableFields = [
@@ -37,6 +39,11 @@ const LEGACY_IMAGE_MAP = {
   '/images/keyboard.svg': `${base}images/products/p04-keyboard.webp`,
   '/images/racket.svg': `${base}images/products/p05-racket.webp`,
   '/images/bike.svg': `${base}images/products/p06-bike.webp`,
+  [`${base}images/products/p02-lamp-2.webp`]: `${base}images/products/p02-lamp.webp`,
+  [`${base}images/products/p03-headphones-2.webp`]: `${base}images/products/p03-headphones.webp`,
+  [`${base}images/products/p06-bike-2.webp`]: `${base}images/products/p06-bike.webp`,
+  [`${base}images/products/p11-foldbike-2.webp`]: `${base}images/products/p11-foldbike.webp`,
+  [`${base}images/products/p25-monitor-2.webp`]: `${base}images/products/p25-monitor.webp`,
 }
 
 const seedById = new Map(mockProducts.map((item) => [item.id, item]))
@@ -47,6 +54,10 @@ function cloneProduct(item) {
     images: Array.isArray(item.images) ? [...item.images] : [item.image],
     tags: Array.isArray(item.tags) ? [...item.tags] : [],
   }
+}
+
+export function createDemoProducts() {
+  return mockProducts.map(cloneProduct)
 }
 
 function upgradeLegacyImagePath(src) {
@@ -84,7 +95,7 @@ function hydrateRecord(item) {
   const seed = seedById.get(item.id)
   const migratedImage = upgradeLegacyImagePath(item.image)
   const rawImages = Array.isArray(item.images)
-    ? item.images.map(upgradeLegacyImagePath)
+    ? [...new Set(item.images.map(upgradeLegacyImagePath))]
     : seed && migratedImage === seed.image
       ? [...seed.images]
       : migratedImage
@@ -122,8 +133,9 @@ function hydrateRecord(item) {
 }
 
 function loadProductsState() {
+  let raw
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    raw = localStorage.getItem(STORAGE_KEY)
     const savedVersion = localStorage.getItem(DATA_VERSION_KEY)
     if (raw === null) {
       return {
@@ -155,23 +167,25 @@ function loadProductsState() {
         items: mockProducts.map(cloneProduct),
         legacyNotice: false,
         version: CURRENT_DATA_VERSION,
+        recoveryRaw: raw,
       }
     }
     const hasLegacySeeds =
       savedVersion !== CURRENT_DATA_VERSION &&
-      valid.length > 0 &&
-      valid.length < 10 &&
-      valid.some((item) => /^product_00[1-6]$/.test(item.id))
+      valid.some((item) => /^product_00[1-6]$/.test(item.id)) &&
+      mockProducts.some((item) => !ids.has(item.id))
     return {
       items: valid,
       legacyNotice: hasLegacySeeds,
       version: savedVersion || 'v2',
+      recoveryRaw: valid.length !== saved.length ? raw : undefined,
     }
   } catch {
     return {
       items: mockProducts.map(cloneProduct),
       legacyNotice: false,
       version: CURRENT_DATA_VERSION,
+      recoveryRaw: raw,
     }
   }
 }
@@ -182,12 +196,23 @@ export const useProductStore = defineStore('product', () => {
   const persistenceError = ref('')
   const hasLegacyCatalogNotice = ref(initial.legacyNotice)
   const dataVersion = ref(initial.version)
+  let recoveryRaw = initial.recoveryRaw
 
   function saveProducts() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(products.value))
+      if (recoveryRaw != null) {
+        const existing = localStorage.getItem(RECOVERY_KEY)
+        const key =
+          existing && existing !== recoveryRaw ? `${RECOVERY_KEY}-${Date.now()}` : RECOVERY_KEY
+        localStorage.setItem(key, recoveryRaw)
+        recoveryRaw = null
+      }
+      const entries = [[STORAGE_KEY, JSON.stringify(products.value)]]
       if (!hasLegacyCatalogNotice.value) {
-        localStorage.setItem(DATA_VERSION_KEY, CURRENT_DATA_VERSION)
+        entries.push([DATA_VERSION_KEY, CURRENT_DATA_VERSION])
+      }
+      writeStorageEntries(entries)
+      if (!hasLegacyCatalogNotice.value) {
         dataVersion.value = CURRENT_DATA_VERSION
       }
       persistenceError.value = ''
@@ -198,7 +223,12 @@ export const useProductStore = defineStore('product', () => {
     }
   }
 
-  watch(products, saveProducts, { deep: true, flush: 'sync', immediate: true })
+  let applyingReset = false
+  watch(products, () => !applyingReset && saveProducts(), {
+    deep: true,
+    flush: 'sync',
+    immediate: true,
+  })
 
   function getProductById(id) {
     return products.value.find((product) => product.id === id)
@@ -225,7 +255,7 @@ export const useProductStore = defineStore('product', () => {
 
   function updateProduct(id, data) {
     const product = getProductById(id)
-    if (!product) return undefined
+    if (!product || product.ownerId !== CURRENT_USER_ID) return undefined
     if (!data || typeof data !== 'object' || Array.isArray(data))
       throw new Error('商品数据格式不正确')
     const candidate = cloneProduct(product)
@@ -259,7 +289,12 @@ export const useProductStore = defineStore('product', () => {
 
   function markAsSold(id) {
     const product = getProductById(id)
-    if (!product) return undefined
+    if (
+      !product ||
+      product.ownerId !== CURRENT_USER_ID ||
+      !['available', 'reserved'].includes(product.status)
+    )
+      return undefined
     product.status = 'sold'
     return product
   }
@@ -294,10 +329,16 @@ export const useProductStore = defineStore('product', () => {
     saveProducts()
   }
 
-  function resetDemoData() {
+  function resetDemoData({ alreadySaved = false } = {}) {
     hasLegacyCatalogNotice.value = false
     dataVersion.value = CURRENT_DATA_VERSION
-    products.value = mockProducts.map(cloneProduct)
+    applyingReset = alreadySaved
+    try {
+      products.value = createDemoProducts()
+      if (alreadySaved) persistenceError.value = ''
+    } finally {
+      applyingReset = false
+    }
   }
 
   return {

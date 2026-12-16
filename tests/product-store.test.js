@@ -324,3 +324,139 @@ test('浏览历史与最近搜索去重、上限及持久化', async () => {
   assert.deepEqual(reloaded.viewedIds, ['product_001', 'product_002'])
   assert.deepEqual(reloaded.searches, ['键盘', '台灯'])
 })
+
+test('迁移保留已修改的价格、图片、状态和额外商品，重复补充不覆盖', () => {
+  const legacy = {
+    ...mockProducts[0],
+    title: '修改过的教材',
+    price: 7,
+    description: '保留描述',
+    image: 'data:image/png;base64,AAAA',
+    status: 'sold',
+  }
+  delete legacy.images
+  const extra = Array.from({ length: 12 }, (_, i) => ({ ...legacy, id: `custom_${i}` }))
+  memory.set(STORAGE_KEY, JSON.stringify([legacy, ...extra]))
+  const store = makeStore()
+  assert.equal(store.hasLegacyCatalogNotice, true)
+  assert.equal(store.upgradeCatalogPreserveMine(), 29)
+  assert.equal(store.upgradeCatalogPreserveMine(), 0)
+  const restored = makeStore().getProductById(legacy.id)
+  for (const key of ['title', 'price', 'description', 'image', 'status'])
+    assert.equal(restored[key], legacy[key])
+  assert.equal(store.products.length, 42)
+})
+
+test('拒绝越权修改和无效状态转换', () => {
+  const store = makeStore()
+  const other = store.getProductById('product_003')
+  const original = JSON.stringify(other)
+  assert.equal(store.updateProduct(other.id, { price: 1 }), undefined)
+  assert.equal(store.markAsSold(other.id), undefined)
+  assert.equal(JSON.stringify(other), original)
+  const own = store.getProductById('product_001')
+  assert.equal(store.reserveProduct(own.id).status, 'reserved')
+  assert.equal(store.markAsSold(own.id).status, 'sold')
+  assert.equal(store.markAsSold(own.id), undefined)
+  assert.equal(store.cancelReserve(own.id), undefined)
+  assert.equal(store.relistProduct(own.id).status, 'available')
+})
+
+test('版本写入失败回滚商品存储，重试后版本与商品一致', () => {
+  const store = makeStore()
+  const original = memory.get(STORAGE_KEY)
+  const write = localStorage.setItem
+  localStorage.setItem = (key, value) => {
+    if (key === DATA_VERSION_KEY) throw Error('quota')
+    write(key, value)
+  }
+  const product = store.addProduct(input())
+  assert.ok(store.persistenceError)
+  assert.equal(memory.get(STORAGE_KEY), original)
+  localStorage.setItem = write
+  assert.equal(store.saveProducts(), true)
+  assert.equal(makeStore().getProductById(product.id).title, input().title)
+})
+
+test('损坏记录保留恢复副本，移除的演示附图迁移到有效封面', () => {
+  const raw = JSON.stringify([
+    {
+      ...mockProducts[1],
+      image: '/images/products/p02-lamp-2.webp',
+      images: ['/images/products/p02-lamp-2.webp', '/images/products/p02-lamp.webp'],
+    },
+    null,
+  ])
+  memory.set(STORAGE_KEY, raw)
+  const store = makeStore()
+  assert.equal(memory.get('campus-market-products-recovery'), raw)
+  assert.equal(store.products[0].image, '/images/products/p02-lamp.webp')
+  assert.deepEqual(store.products[0].images, ['/images/products/p02-lamp.webp'])
+})
+
+test('咨询限制已售和失效商品，验证面交时段并防止重复会话', async () => {
+  const { useMessagesStore, MEETUP_TIME_SLOTS } =
+    await server.ssrLoadModule('/src/stores/messages.js')
+  const pinia = createPinia()
+  const products = makeStore(pinia)
+  const messages = useMessagesStore(pinia)
+  const product = products.getProductById('product_003')
+  const thread = messages.openOrCreateThread(product)
+  assert.equal(messages.openOrCreateThread(product).id, thread.id)
+  assert.equal(messages.openOrCreateThread(products.getProductById('product_001')), null)
+  assert.equal(messages.sendMessage(thread.id, '  '), false)
+  assert.equal(
+    messages.sendMeetupProposal(thread.id, { location: '图书馆', timeSlot: 'invalid' }),
+    false,
+  )
+  assert.equal(
+    messages.sendMeetupProposal(thread.id, { location: ' ', timeSlot: MEETUP_TIME_SLOTS[0] }),
+    false,
+  )
+  assert.equal(
+    messages.sendMeetupProposal(thread.id, { location: '图书馆', timeSlot: MEETUP_TIME_SLOTS[0] }),
+    true,
+  )
+  product.status = 'sold'
+  const count = thread.messages.length
+  assert.equal(messages.sendMessage(thread.id, '还在吗'), false)
+  assert.equal(
+    messages.sendMeetupProposal(thread.id, { location: '图书馆', timeSlot: MEETUP_TIME_SLOTS[0] }),
+    false,
+  )
+  assert.equal(thread.messages.length, count)
+  assert.equal(messages.openOrCreateThread(products.getProductById('product_006')), null)
+})
+
+test('恢复演示数据同步清理关联记录，写入失败不改变原数据', async () => {
+  const { useFavoritesStore } = await server.ssrLoadModule('/src/stores/favorites.js')
+  const { useMessagesStore } = await server.ssrLoadModule('/src/stores/messages.js')
+  const { useHistoryStore } = await server.ssrLoadModule('/src/stores/history.js')
+  const { resetAllDemoData } = await server.ssrLoadModule('/src/utils/resetDemo.js')
+  const pinia = createPinia()
+  const products = makeStore(pinia)
+  const favorites = useFavoritesStore(pinia)
+  const messages = useMessagesStore(pinia)
+  const history = useHistoryStore(pinia)
+  const created = products.addProduct(input())
+  favorites.toggle(created.id)
+  history.recordView(created.id)
+  messages.openOrCreateThread(products.getProductById('product_003'))
+  const saved = new Map(memory)
+  const write = localStorage.setItem
+  localStorage.setItem = (key, value) => {
+    if (key === 'campus-market-favorites' && value === '[]') throw Error('quota')
+    write(key, value)
+  }
+  assert.equal(resetAllDemoData(), false)
+  assert.deepEqual(memory, saved)
+  assert.ok(products.getProductById(created.id))
+  assert.ok(favorites.has(created.id))
+  localStorage.setItem = write
+  assert.equal(resetAllDemoData(), true)
+  assert.equal(products.products.length, 30)
+  assert.equal(products.getProductById(created.id), undefined)
+  assert.deepEqual(favorites.ids, [])
+  assert.deepEqual(history.viewedIds, [])
+  assert.ok(messages.threads.every((thread) => products.getProductById(thread.productId)))
+})

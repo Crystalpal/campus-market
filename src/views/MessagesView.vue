@@ -16,7 +16,13 @@ const router = useRouter()
 const messages = useMessagesStore()
 
 const activeThreadId = ref('')
-const draft = ref('')
+const drafts = ref({})
+const draft = computed({
+  get: () => drafts.value[activeThreadId.value] || '',
+  set: (value) => {
+    drafts.value[activeThreadId.value] = value
+  },
+})
 const showMeetupForm = ref(false)
 const meetupLocation = ref('')
 const meetupTime = ref(MEETUP_TIME_SLOTS[0])
@@ -232,7 +238,7 @@ function submitMeetup() {
             <button
               type="button"
               class="meetup-trigger"
-              :disabled="activeThread.product?.status === 'sold'"
+              :disabled="activeThread.product?.status !== 'available'"
               @click="showMeetupForm = !showMeetupForm"
             >
               <AppIcon name="calendar" :size="14" />
@@ -244,7 +250,7 @@ function submitMeetup() {
                 :key="prompt"
                 type="button"
                 class="prompt-chip"
-                :disabled="activeThread.product?.status === 'sold'"
+                :disabled="!activeThread.product || activeThread.product.status === 'sold'"
                 @click="submitText(prompt)"
               >
                 {{ prompt }}
@@ -289,18 +295,22 @@ function submitMeetup() {
               v-model="draft"
               class="composer-input"
               type="text"
-              :disabled="activeThread.product?.status === 'sold'"
+              :disabled="!activeThread.product || activeThread.product.status === 'sold'"
               :placeholder="
-                activeThread.product?.status === 'sold'
-                  ? '该商品已售出，无法继续发起新交易咨询'
-                  : '输入想了解的成色、细节或面交时间…'
+                !activeThread.product
+                  ? '关联商品已失效，无法发送消息'
+                  : activeThread.product.status === 'sold'
+                    ? '该商品已售出，无法继续发起新交易咨询'
+                    : '输入想了解的成色、细节或面交时间…'
               "
               aria-label="咨询消息输入框"
             />
             <button
               type="submit"
               class="button button-primary"
-              :disabled="!draft.trim() || activeThread.product?.status === 'sold'"
+              :disabled="
+                !draft.trim() || !activeThread.product || activeThread.product.status === 'sold'
+              "
             >
               <AppIcon name="send" :size="15" />
               发送
