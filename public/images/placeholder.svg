@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-labelledby="title"><title id="title">商品图片占位图</title><rect width="320" height="320" fill="#edf3ef"/><rect x="70" y="70" width="180" height="180" rx="24" fill="#d9e6dd"/><path d="M108 140h104v79H108z" fill="#9db5a5"/><path d="m108 140 52-34 52 34-52 30z" fill="#6e9380"/><path d="M160 170v49" stroke="#d9e6dd" stroke-width="4"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" role="img" aria-label="暂无商品实拍图">
+  <rect width="800" height="600" fill="#EFECE5" />
+  <rect x="260" y="185" width="280" height="190" rx="20" fill="#E4DFD4" stroke="#CFC7B9" stroke-width="4" />
+  <circle cx="400" cy="280" r="46" fill="none" stroke="#8C8377" stroke-width="8" />
+  <circle cx="400" cy="280" r="18" fill="#8C8377" opacity="0.45" />
+  <rect x="330" y="158" width="90" height="28" rx="10" fill="#CFC7B9" />
+  <text x="400" y="438" text-anchor="middle" fill="#6D665C" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="26" font-weight="600">
+    暂无实拍图片
+  </text>
+  <text x="400" y="476" text-anchor="middle" fill="#928A7E" font-family="'PingFang SC','Microsoft YaHei',sans-serif" font-size="18">
+    校园集市 · 校内当面验货
+  </text>
+</svg>

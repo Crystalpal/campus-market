@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#166b50"/><path d="M16 25h32l-3 24H19zm6-1c0-16 20-16 20 0" fill="none" stroke="white" stroke-width="4" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#C94624" />
+  <rect x="6" y="6" width="52" height="52" rx="10" fill="none" stroke="#FCECE7" stroke-opacity="0.35" stroke-width="2" />
+  <text
+    x="32"
+    y="44"
+    text-anchor="middle"
+    fill="#FFFDF9"
+    font-family="'PingFang SC','Microsoft YaHei',sans-serif"
+    font-size="34"
+    font-weight="700"
+  >集</text>
+</svg>
