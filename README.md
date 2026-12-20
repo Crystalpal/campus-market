@@ -68,14 +68,20 @@ npm run test:e2e
 | 持久化或 Mock                  | localStorage 和本地演示数据                                          |
 | 桌面与手机适配                 | 响应式 CSS，Chromium 模拟视口测试                                    |
 
-## 协作与交付
+## V3 验收与交付
 
-第一阶段 A 负责广场，B 负责详情，C 负责发布与编辑，D 负责公共工程、商品 Store 和我的发布。第二轮由组长组织 Codex 辅助优化。第三轮使用 Antigravity / Gemini 辅助设计与开发。本轮由 Codex 独立审查并修复确认的问题。历史提交与贡献记录见 [贡献记录](docs/CONTRIBUTIONS.md)。
+课程报告对应的 [V3 代码发布提交](https://github.com/Crystalpal/campus-market/commit/017484844d3f9b4dcadc36716902cf9e444141c2) 为 `017484844d3f9b4dcadc36716902cf9e444141c2`。本次发布后的提交仅同步交付文档，代码验收基线保持不变。
 
-开发使用独立分支和面向 dev 的 PR，合并前运行 CI，由组长决定正式发布。教师要求组长统一提交六分钟以内演示视频、项目报告 PDF、源码地址和 README。PDF 命名为“小组序号-小组长姓名-项目名称.pdf”，截止日期为 2027 年 1 月 4 日。成员信息、工作占比和个人 AI 使用细节由成员确认。
+V3 内置 30 件演示商品和 33 张本地 WebP 配图，其中 6 张为 AI 生成的演示图，27 张为开放许可摄影。20 项单元测试和 23 项 Chromium E2E 测试全部通过。E2E 包含 7 种页面状态在 320、375、768、1280、1440 px 下的 35 组响应式验证。[正式版 GitHub Actions](https://github.com/Crystalpal/campus-market/actions/runs/49864129298) 的 check 和 browser 两项作业均通过。
 
-## 验收与限制
+组长通过 Windows 移动热点连接 HUAWEI Mate 70 Pro+（HarmonyOS 4.3.0），在百度 App 内置浏览器中访问和操作正常。此次真机体验未逐项覆盖自动化用例。Safari、Firefox 和真实系统剪贴板写入成功路径仍未验证。
 
-[第三轮历史设计记录](docs/V3_DESIGN_AND_ACCEPTANCE.md) · [素材与许可](docs/V3_ASSETS.md) · [独立工程审查](docs/V3_ENGINEERING_AUDIT.md) · [第二轮验收](docs/FINAL_ACCEPTANCE.md)
+[素材与许可](docs/V3_ASSETS.md) · [独立工程审查](docs/V3_ENGINEERING_AUDIT.md) · [第三轮设计记录](docs/V3_DESIGN_AND_ACCEPTANCE.md) · [第二轮验收](docs/FINAL_ACCEPTANCE.md)
 
-本地图片仅作演示配图。浏览器视口测试无法替代真实手机测试。真实系统剪贴板成功写入、Safari、Firefox 和跨设备同步未验证。项目不支持真实交易。
+## 分工与 AI 应用
+
+A（组长，40%）负责商品广场、项目管理、两轮后续优化的组织与验收、课程报告及演示视频制作。B（15%）负责商品详情，C（20%）负责发布与编辑，D（25%）负责公共工程、商品 Store 和我的发布。详见[贡献记录](docs/CONTRIBUTIONS.md)。
+
+项目使用 ChatGPT 辅助需求分析与任务拆解，使用 Codex 辅助实现、代码审查、测试和文档整理，使用 Antigravity / Gemini 辅助 V3 界面设计、交互实现、演示配图和报告排版。团队结合源码、浏览器回归和 CI 结果核验产出，组长负责最终发布决策。
+
+课程报告和演示视频已完成，由组长统一提交 PDF、六分钟以内的演示视频、源码仓库地址和 README。
