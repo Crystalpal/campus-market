@@ -129,7 +129,7 @@
 ## 八、本地重新启动方式
 
 ```powershell
-cd C:\Users\30435\campus-market-final
+cd campus-market
 npm ci                # 或 npm install（PowerShell 如遇脚本策略限制可使用 npm.cmd）
 npm run dev           # 启动开发服务，默认 http://localhost:5173
 npm run check         # 一键执行 lint + format + 14 项单元测试 + 生产构建
